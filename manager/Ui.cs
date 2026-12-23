@@ -13,7 +13,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Super64 Manager")]
 [assembly: AssemblyProduct("Super64 Manager")]
 [assembly: AssemblyDescription("Game manager for the Super 64 menu")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace Super64Manager
 {
@@ -93,7 +93,10 @@ namespace Super64Manager
         readonly List<Control> needCard = new List<Control>(), needIdle = new List<Control>();
 
         Card card;
+        readonly SmoothList saveList = new SmoothList { AllowDrop = true };
+        readonly Label emptySaves = new Label { Dock = DockStyle.Fill, Height = 72, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Quiet, BackColor = Color.White, AllowDrop = true };
         List<CardGame> games = new List<CardGame>();
+        List<CardSave> saves = new List<CardSave>();
         string pcFolder;
         Job running;
         bool filling;
@@ -117,12 +120,14 @@ namespace Super64Manager
             using (var s = Resources.Open("app.ico")) if (s != null) Icon = new Icon(s);
 
             BuildCardTab();
+            BuildSavesTab();
             BuildPcTab();
 
             var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
             split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             split.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 236));
             split.Controls.Add(tabs, 0, 0);
+            tabs.SelectedIndexChanged += (s, e) => ShowPreview();
             split.Controls.Add(BuildPreview(), 1, 0);
 
             var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 42, ColumnCount = 3, Padding = new Padding(10, 6, 10, 6), BackColor = Paper };
@@ -195,7 +200,6 @@ namespace Super64Manager
             row.Controls.Add(Command("Add games...", (s, e) => PickAndAdd(), true, true));
             row.Controls.Add(Command("Get art", (s, e) => GetArt(), true));
             row.Controls.Add(Command("Remove", (s, e) => RemoveGames(), true));
-            row.Controls.Add(Command("Back up saves...", (s, e) => BackUpSaves(), true));
             row.Controls.Add(Command("Install menu", (s, e) => InstallMenu(), true));
             filter.Items.AddRange(new object[] { "All games", "N64", "NES", "SNES", "GB", "GBC", "Homebrew" });
             filter.SelectedIndex = 0;
@@ -223,13 +227,14 @@ namespace Super64Manager
             foreach (Control c in new Control[] { cardList, emptyCard })
             {
                 c.DragEnter += (s, e) => e.Effect = card != null && running == null && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-                c.DragDrop += (s, e) => AddFiles(Expand((string[])e.Data.GetData(DataFormats.FileDrop)));
+                c.DragDrop += (s, e) => Dropped((string[])e.Data.GetData(DataFormats.FileDrop));
             }
 
             var menu = new ContextMenuStrip();
             menu.Items.Add("Get art", null, (s, e) => GetArt());
             menu.Items.Add("Choose box picture...", null, (s, e) => ChoosePicture(ArtKind.Box));
             menu.Items.Add("Choose cartridge picture...", null, (s, e) => ChoosePicture(ArtKind.Cart));
+            menu.Items.Add("Import save...", null, (s, e) => PickAndImport(Selected().FirstOrDefault()));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Remove from card", null, (s, e) => RemoveGames());
             menu.Opening += (s, e) => e.Cancel = running != null || cardList.SelectedItems.Count == 0;
@@ -242,6 +247,46 @@ namespace Super64Manager
             body.Controls.Add(row, 0, 0);
             body.Controls.Add(emptyCard, 0, 1);
             body.Controls.Add(cardList, 0, 2);
+            page.Controls.Add(body);
+            tabs.TabPages.Add(page);
+        }
+
+        void BuildSavesTab()
+        {
+            var page = new TabPage("Saves") { BackColor = Color.White };
+            var row = ToolRow();
+            row.Controls.Add(Command("Import saves...", (s, e) => PickAndImport(null), true, true));
+            row.Controls.Add(Command("Export...", (s, e) => ExportSave(), true));
+            row.Controls.Add(Command("Back up", (s, e) => ChangeSaves("Backed up", (c, v) => !v.IsPak && v.Main, (c, v) => c.BackUp(v), "Only saves that are still there can be backed up."), true));
+            row.Controls.Add(Command("Restore backup", (s, e) => ChangeSaves("Restored", (c, v) => v.Backup, (c, v) => c.RestoreBackup(v), "There is no backup of that save. Use Back up to make one."), true));
+            row.Controls.Add(Command("Restore earlier", (s, e) => ChangeSaves("Restored", (c, v) => v.Earlier, (c, v) => c.RestoreEarlier(v), "There is no earlier version of that save."), true));
+            row.Controls.Add(Command("Delete", (s, e) => DeleteSaves(), true));
+            row.Controls.Add(Command("Save all to zip...", (s, e) => BackUpSaves(), true));
+
+            saveList.Columns.Add("Game", 330);
+            saveList.Columns.Add("System", 104);
+            saveList.Columns.Add("Kind", 110);
+            saveList.Columns.Add("Status", 230);
+            saveList.SelectedIndexChanged += (s, e) => ShowPreview();
+            saveList.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete && running == null) DeleteSaves(); };
+            foreach (Control c in new Control[] { saveList, emptySaves })
+            {
+                c.DragEnter += (s, e) => e.Effect = card != null && running == null && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+                c.DragDrop += (s, e) => ImportSaves((string[])e.Data.GetData(DataFormats.FileDrop), null);
+            }
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Export...", null, (s, e) => ExportSave());
+            var swap = menu.Items.Add("Fix byte order (if the game does not see the save)", null, (s, e) => ChangeSaves("Fixed", (c, v) => CanSwap(v), (c, v) => c.SwapOrder(v), "Only N64 SRAM and FlashRAM saves have a byte order."));
+            menu.Opening += (s, e) => { e.Cancel = running != null || saveList.SelectedItems.Count == 0; swap.Enabled = SelectedSaves().Any(CanSwap); };
+            saveList.ContextMenuStrip = menu;
+
+            var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
+            body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            body.Controls.Add(row, 0, 0);
+            body.Controls.Add(emptySaves, 0, 1);
+            body.Controls.Add(saveList, 0, 2);
             page.Controls.Add(body);
             tabs.TabPages.Add(page);
         }
@@ -399,7 +444,9 @@ namespace Super64Manager
         {
             card = root == null ? null : new Card(root);
             games.Clear();
+            saves.Clear();
             ShowGames();
+            ShowSaves();
             UpdateEnabled();
             if (card != null) ReloadCard(null);
         }
@@ -408,16 +455,19 @@ namespace Super64Manager
         {
             var target = card;
             List<CardGame> found = null;
+            List<CardSave> foundSaves = null;
             string version = null;
-            Run("Reading the card...", job => { version = target.FirmwareVersion(); found = target.Games(job); }, job =>
+            Run("Reading the card...", job => { version = target.FirmwareVersion(); found = target.Games(job); foundSaves = new CardSaves(target).List(found); }, job =>
             {
                 if (found != null) games = found;
+                if (foundSaves != null) saves = foundSaves;
                 ShowGames();
+                ShowSaves();
                 MarkPcList();
                 long free = target.FreeSpace;
                 space.Text = string.Format("{0} game{1}{2}", games.Count, games.Count == 1 ? "" : "s", free == long.MaxValue ? "" : "   " + SizeText(free) + " free");
                 status.Text = finalStatus ?? (version == null || version == "other" ? "The Super 64 menu is not on this card yet. Use Install menu."
-                    : string.CompareOrdinal(version, "0.3") < 0 ? "This card has menu " + version + ". Use Install menu to get 0.3, with the start menu, 3D cartridges and Game Boy."
+                    : string.CompareOrdinal(version, "0.3.1") < 0 ? "This card has menu " + version + ". Use Install menu to update it to 0.3.1."
                     : "Menu " + version + " is on this card.");
             });
         }
@@ -465,8 +515,9 @@ namespace Super64Manager
 
         void ShowPreview()
         {
-            var g = cardList.SelectedItems.Count > 0 ? (CardGame)cardList.SelectedItems[0].Tag : null;
-            previewName.Text = g == null ? "" : g.Name.Replace("&", "&&");
+            var s = SelectedSaves().FirstOrDefault();
+            var g = tabs.SelectedIndex == 1 ? (s == null ? null : s.Game) : cardList.SelectedItems.Count > 0 ? (CardGame)cardList.SelectedItems[0].Tag : null;
+            previewName.Text = tabs.SelectedIndex == 1 && s != null && g == null ? s.Name.Replace("&", "&&") : g == null ? "" : g.Name.Replace("&", "&&");
             SetPicture(boxView, g, ArtKind.Box);
             SetPicture(cartView, g, ArtKind.Cart);
         }
@@ -490,7 +541,7 @@ namespace Super64Manager
         string AskFolder(string text)
         {
             using (var d = new FolderBrowserDialog { Description = text, ShowNewFolderButton = false })
-                return d.ShowDialog(this) == DialogResult.OK ? d.SelectedPath : null;
+                return d.ShowDialog(this) == DialogResult.OK && Directory.Exists(d.SelectedPath) ? d.SelectedPath : null;
         }
 
         static bool CanAdd(string file)
@@ -608,10 +659,151 @@ namespace Super64Manager
             string version = card.FirmwareVersion();
             string text = version == "other"
                 ? "Install the Super 64 menu on " + card.Root + "?\n\nThe menu that is there now will be kept as ED64P\\OS64P-old.v64. To go back, delete OS64P.v64 and rename that file."
-                : "Install Super 64 menu 0.3 and the NES, SNES and Game Boy emulators on " + card.Root + "?\n\nGames and saves are not touched.";
+                : "Install Super 64 menu 0.3.1 and the NES, SNES and Game Boy emulators on " + card.Root + "?\n\nGames and saves are not touched.";
             if (MessageBox.Show(this, text, Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             var target = card;
             Run("Installing...", job => target.InstallFirmware(job), job => ReloadCard(job.Cancelled ? "Stopped." : null));
+        }
+
+        // ---- saves
+
+        List<CardSave> SelectedSaves() { return saveList.SelectedItems.Cast<ListViewItem>().Select(i => (CardSave)i.Tag).ToList(); }
+
+        static bool CanSwap(CardSave s)
+        {
+            if (s.IsPak || !s.Main || s.Game == null) return false;
+            try { return SaveTarget.For(s.Game).OrderMatters; } catch (IOException) { return false; }
+        }
+
+        void ShowSaves()
+        {
+            var keep = new HashSet<string>(SelectedSaves().Select(s => s.Path));
+            saveList.BeginUpdate();
+            saveList.Items.Clear();
+            foreach (var s in saves)
+            {
+                string kind = s.IsPak ? (s.Path.EndsWith("note", StringComparison.OrdinalIgnoreCase) || s.Path.EndsWith("mpkn", StringComparison.OrdinalIgnoreCase) ? "One note" : "Whole pak") : "";
+                try { if (s.Game != null) kind = SaveTarget.For(s.Game).Describe(); } catch (IOException) { }
+                var status = new List<string>();
+                if (!s.IsPak && s.Game == null) status.Add("Game not on card");
+                if (!s.Main) status.Add("Deleted");
+                if (s.Backup) status.Add("Backup kept");
+                if (s.Earlier) status.Add("Earlier save kept");
+                var i = new ListViewItem(s.Name) { Tag = s, Selected = keep.Contains(s.Path) };
+                i.SubItems.Add(s.IsPak ? "Controller Pak" : s.Game == null ? "" : s.Game.System.ToString());
+                i.SubItems.Add(kind);
+                i.SubItems.Add(string.Join(", ", status));
+                if (!s.Main || (!s.IsPak && s.Game == null)) i.ForeColor = Quiet;
+                saveList.Items.Add(i);
+            }
+            saveList.EndUpdate();
+            emptySaves.Text = saves.Count > 0 ? "" : card == null ? "Put the Super 64's SD card in this PC, then press Refresh." : "No saves on this card yet.\nDrop downloaded saves here, or use Import saves.";
+            emptySaves.Height = saves.Count > 0 ? 1 : 72;
+            ShowPreview();
+        }
+
+        void Dropped(string[] paths)
+        {
+            var saveFiles = paths.Where(p => File.Exists(p) && SaveFile.LooksLikeSave(p)).ToArray();
+            var rest = paths.Except(saveFiles).ToArray();
+            if (rest.Length > 0) AddFiles(Expand(rest));
+            else ImportSaves(saveFiles, null);
+        }
+
+        void PickAndImport(CardGame game)
+        {
+            using (var d = new OpenFileDialog
+            {
+                Multiselect = game == null,
+                Title = game == null ? "Import saves" : "Import a save for " + game.Name,
+                Filter = "Saves|*.sav;*.srm;*.sra;*.fla;*.eep;*.mpk;*.pak;*.n64;*.zip|All files|*.*"
+            })
+                if (d.ShowDialog(this) == DialogResult.OK) ImportSaves(d.FileNames, game);
+        }
+
+        void ImportSaves(string[] paths, CardGame game)
+        {
+            if (card == null || running != null) return;
+            if (games.Count == 0) { MessageBox.Show(this, "Add the games to the card first, so their saves have somewhere to go.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            var files = new List<SaveFile>();
+            var problems = new List<string>();
+            foreach (string p in paths.SelectMany(p => Directory.Exists(p) ? Directory.GetFiles(p) : new[] { p }))
+            {
+                try
+                {
+                    var found = SaveFile.Open(p);
+                    if (found.Count == 0) problems.Add(Path.GetFileName(p) + ": no save in this file");
+                    files.AddRange(found);
+                }
+                catch (Exception e) { if (!(e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)) throw; problems.Add(Path.GetFileName(p) + ": " + e.Message); }
+            }
+
+            var store = new CardSaves(card);
+            int added = 0;
+            for (int i = 0; i < files.Count; i++)
+            {
+                using (var ask = new ImportForm(files[i], games, game, files.Count > 1 ? string.Format("Import save {0} of {1}", i + 1, files.Count) : "Import save", store))
+                {
+                    var answer = ask.ShowDialog(this);
+                    if (answer == DialogResult.Cancel) break;
+                    if (answer == DialogResult.OK) added += ask.Added;
+                }
+            }
+            if (problems.Count > 0) MessageBox.Show(this, "Some files need a look:\n\n" + string.Join("\n", problems.Take(12)), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (added > 0) tabs.SelectedIndex = 1;
+            ReloadCard(added == 0 ? "No saves imported." : string.Format("Imported {0} save{1}.", added, added == 1 ? "" : "s"));
+        }
+
+        void ExportSave()
+        {
+            var s = SelectedSaves().FirstOrDefault();
+            if (s == null) { status.Text = "Select a save first."; return; }
+            try
+            {
+                if (s.IsPak)
+                {
+                    using (var d = new SaveFileDialog { Title = "Export Controller Pak", FileName = s.Name, Filter = "Controller Pak|*" + (Path.GetExtension(s.Path).ToLowerInvariant() == ".pak" ? ".mpk" : Path.GetExtension(s.Path)) })
+                        if (d.ShowDialog(this) == DialogResult.OK) { File.WriteAllBytes(d.FileName, File.ReadAllBytes(s.Path)); status.Text = "Exported " + s.Name + "."; }
+                    return;
+                }
+                if (!s.Main) { status.Text = "This save was deleted. Restore it first."; return; }
+                if (s.Game == null) { MessageBox.Show(this, "The game this save belongs to is not on the card, so there is no telling which kind it is. Add the game first.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+                var target = SaveTarget.For(s.Game);
+                byte[] data = File.ReadAllBytes(s.Path);
+                string ext;
+                SaveFormat.FromCard(target, data, ExportStyle.Emulator, out ext);
+                string filter = target.IsN64 ? "Project64 and similar|*" + ext + "|RetroArch|*.srm|Flashcarts and dumpers|*" + ext : "Most emulators|*.sav|RetroArch|*.srm";
+                using (var d = new SaveFileDialog { Title = "Export save", FileName = s.Name, Filter = filter })
+                {
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    var style = d.FilterIndex == 2 ? ExportStyle.RetroArch : d.FilterIndex == 3 ? ExportStyle.Flashcart : ExportStyle.Emulator;
+                    File.WriteAllBytes(d.FileName, SaveFormat.FromCard(target, data, style, out ext));
+                    status.Text = "Exported " + s.Name + ".";
+                }
+            }
+            catch (SaveException e) { MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Information); }
+            catch (IOException e) { MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        void ChangeSaves(string done, Func<CardSaves, CardSave, bool> can, Action<CardSaves, CardSave> change, string cannot)
+        {
+            var chosen = SelectedSaves();
+            if (chosen.Count == 0) { status.Text = "Select a save first."; return; }
+            var store = new CardSaves(card);
+            var usable = chosen.Where(s => can(store, s)).ToList();
+            if (usable.Count == 0) { status.Text = cannot; return; }
+            Run("Working on saves...", job => { foreach (var s in usable) { job.Check(); change(store, s); } }, job =>
+                ReloadCard(usable.Count == 1 ? done + " " + usable[0].Name + "." : done + " " + usable.Count + " saves."));
+        }
+
+        void DeleteSaves()
+        {
+            var chosen = SelectedSaves();
+            if (chosen.Count == 0) { status.Text = "Select a save first."; return; }
+            string what = chosen.Count == 1 ? "\"" + chosen[0].Name + "\"" : chosen.Count + " saves";
+            bool final = chosen.Any(s => s.IsPak || !s.Main);
+            if (MessageBox.Show(this, "Delete " + what + "?\n\n" + (final ? "This cannot be undone." : "Restore earlier brings it back."), Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            ChangeSaves("Deleted", (c, s) => true, (c, s) => c.Delete(s), "");
         }
 
         // ---- games on this PC
@@ -676,6 +868,119 @@ namespace Super64Manager
         }
 
         void Tick(Func<ListViewItem, bool> want) { foreach (ListViewItem i in pcList.Items) i.Checked = want(i); }
+    }
+
+    /// <summary>Asks which game one downloaded save is for, and shows what was recognized.</summary>
+    class ImportForm : Form
+    {
+        class Choice { public CardGame Game; public override string ToString() { return Game == null ? "Choose a game..." : Game.Name + "   (" + Game.System + ")"; } }
+
+        readonly SaveFile file;
+        readonly CardSaves store;
+        readonly List<byte[]> paks;
+        readonly ComboBox gameBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 420 };
+        readonly RadioButton console = new RadioButton { Text = "A real cartridge or a flashcart", AutoSize = true }, emulator = new RadioButton { Text = "A PC emulator", AutoSize = true };
+        readonly Label orderTitle = new Label { AutoSize = true, Margin = new Padding(3, 12, 3, 2) };
+        readonly Label note = new Label { AutoSize = true, MaximumSize = new Size(420, 0), Margin = new Padding(3, 12, 3, 3) };
+        readonly Button ok = new Button { Text = "Import", AutoSize = true };
+        byte[] converted;
+        public int Added;
+
+        public ImportForm(SaveFile file, List<CardGame> games, CardGame fixedGame, string title, CardSaves store)
+        {
+            this.file = file;
+            this.store = store;
+            paks = SaveFormat.Paks(file.Data);
+            Text = title;
+            Font = new Font("Segoe UI", 9f);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleDimensions = new SizeF(96, 96);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterParent;
+            BackColor = Color.White;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
+            var column = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(14), Location = new Point(0, 0) };
+            column.Controls.Add(new Label { Text = file.Name.Replace("&", "&&"), Font = new Font(Font, FontStyle.Bold), AutoSize = true, MaximumSize = new Size(420, 0) });
+            bool pakOnly = paks.Count > 0 && file.Data.Length != 0x48800;
+            column.Controls.Add(new Label { Text = pakOnly ? "Goes with this game (only used for its name):" : "This save is for:", AutoSize = true, Margin = new Padding(3, 12, 3, 2) });
+            column.Controls.Add(gameBox);
+            column.Controls.Add(orderTitle);
+            column.Controls.Add(console);
+            column.Controls.Add(emulator);
+            column.Controls.Add(note);
+            var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 14, 0, 0) };
+            var skip = new Button { Text = "Skip", AutoSize = true, DialogResult = DialogResult.Ignore };
+            var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+            buttons.Controls.AddRange(new Control[] { ok, skip, cancel });
+            column.Controls.Add(buttons);
+            Controls.Add(column);
+            AcceptButton = ok;
+            CancelButton = cancel;
+
+            bool sure;
+            var order = SaveFormat.GuessOrder(file.Name, file.Data, out sure);
+            orderTitle.Text = sure ? "Where it comes from (worked out from the save):" : "Where does it come from? (this is a guess)";
+            console.Checked = order == ByteOrder.Console;
+            emulator.Checked = !console.Checked;
+
+            var match = fixedGame ?? CardSaves.Match(file.Name, games);
+            gameBox.Items.Add(new Choice());
+            gameBox.SelectedIndex = 0;
+            foreach (var g in games.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                gameBox.Items.Add(new Choice { Game = g });
+                if (g == match) gameBox.SelectedIndex = gameBox.Items.Count - 1;
+            }
+            gameBox.SelectedIndexChanged += (s, e) => Check();
+            console.CheckedChanged += (s, e) => Check();
+            ok.Click += (s, e) => Import();
+            Check();
+        }
+
+        CardGame Game { get { return ((Choice)gameBox.SelectedItem).Game; } }
+
+        void Check()
+        {
+            converted = null;
+            bool showOrder = false;
+            string text = "", pakText = paks.Count == 0 ? "" : paks.Count == 1 ? "It holds a Controller Pak. That goes to Pak backups, ready to copy to a real pak from the cart's Saves screen." : "It holds " + paks.Count + " Controller Paks. Those go to Pak backups.";
+            if (Game != null && !(paks.Count > 0 && file.Data.Length != 0x48800))
+            {
+                try
+                {
+                    var target = SaveTarget.For(Game);
+                    showOrder = target.OrderMatters;
+                    converted = SaveFormat.ToCard(target, file.Name, file.Data, emulator.Checked ? ByteOrder.Emulator : ByteOrder.Console);
+                    text = "Fits: " + target.Describe() + ".";
+                    if (File.Exists(Card.SavePath(Game.Path))) text += " The save on the card now is kept as the earlier save.";
+                }
+                catch (SaveException e) { text = e.Message; }
+                catch (IOException e) { text = e.Message; }
+            }
+            else if (Game == null && paks.Count == 0) text = "Pick the game this save belongs to.";
+            orderTitle.Visible = console.Visible = emulator.Visible = showOrder;
+            note.Text = (converted == null && paks.Count > 0 ? "" : text) + (pakText.Length > 0 && text.Length > 0 && converted != null ? "\n" : "") + pakText;
+            note.ForeColor = converted != null || paks.Count > 0 ? Color.FromArgb(0x12, 0x96, 0x4C) : Color.FromArgb(0xD8, 0x2C, 0x30);
+            ok.Enabled = converted != null || paks.Count > 0;
+        }
+
+        void Import()
+        {
+            try
+            {
+                if (converted != null) { store.Write(Card.SavePath(Game.Path), converted); Added++; }
+                for (int i = 0; i < paks.Count; i++) { store.ImportPak(paks[i], (Game != null ? Game.Name : Path.GetFileNameWithoutExtension(file.Name)) + (paks.Count > 1 ? " pak " + (i + 1) : "")); Added++; }
+                DialogResult = DialogResult.OK;
+            }
+            catch (Exception e)
+            {
+                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
     }
 
     static class Settings

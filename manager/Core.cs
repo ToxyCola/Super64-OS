@@ -196,7 +196,7 @@ namespace Super64Manager
                 try
                 {
                     var request = (HttpWebRequest)WebRequest.Create(url);
-                    request.UserAgent = "Super64Manager/1.1";
+                    request.UserAgent = "Super64Manager/1.2";
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 30000;
                     using (var response = request.GetResponse())
@@ -752,7 +752,7 @@ namespace Super64Manager
             return At("menu", "art", kind == ArtKind.Box ? "box" : "cart", hash.Substring(0, 1), hash + ".IMG");
         }
 
-        static void WriteSafely(string path, byte[] data)
+        public static void WriteSafely(string path, byte[] data)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string part = path + ".part";
@@ -952,7 +952,7 @@ namespace Super64Manager
             return saves.Count;
         }
 
-        static void CollectSaves(string folder, int depth, List<string> found)
+        public static void CollectSaves(string folder, int depth, List<string> found)
         {
             if (depth > 9) return;
             string[] folders;

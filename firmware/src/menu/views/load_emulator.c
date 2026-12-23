@@ -72,7 +72,7 @@ static const char *controls_help (void) {
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
             return "To keep your progress: save in the game,\nthen press C-down, then RESET.\n\nSelect is Z, Start is START\nC-up (hold) goes back to the C-down moment\nC-left opens the emulator's own settings\nC-right fast forwards";
         case CART_LOAD_EMU_TYPE_NES:
-            return "A and B work as on the NES\nSelect is Z, Start is START";
+            return "To keep your progress: save in the game,\npress L and R together, choose Save, then RESET.\n\nA and B work as on the NES\nSelect is Z, Start is START";
         default:
             return "";
     }
@@ -114,6 +114,8 @@ static void draw_progress (float progress) {
         ui_ipl_loading_draw(progress, "Loading...",
             cart_type == CART_ED && (emu_type == CART_LOAD_EMU_TYPE_GAMEBOY || emu_type == CART_LOAD_EMU_TYPE_GAMEBOY_COLOR)
                 ? "To keep your save: C-down, then RESET, then power off" :
+            cart_type == CART_ED && emu_type == CART_LOAD_EMU_TYPE_NES
+                ? "To keep your save: L + R, Save, then RESET, then power off" :
             (cart_type == CART_ED && emulator_keeps_saves()) ? "Press RESET before turning the power off to keep your save" : NULL);
         rdpq_detach_show();
     }

@@ -1,4 +1,4 @@
-SUPER 64 MENU 0.3
+SUPER 64 MENU 0.3.1
 For the Super 64 / ED64 Plus N64 cartridge
 
 BEFORE YOU START
@@ -22,9 +22,14 @@ SAVING: IMPORTANT
 This cart has no battery. When you finish playing, press RESET on the console
 and wait for the menu to say "Saved" BEFORE you turn the power off.
 Saves go in a "saves" folder next to each game. The one before is kept as .bak.
-Old saves: copy them into that folder with the game's name and a .sav ending.
 
-GAME BOY SAVES NEED ONE MORE STEP: save in the game, press C-down, then RESET.
+GAME BOY AND NES SAVES NEED ONE MORE STEP
+Game Boy: save in the game, press C-down, then RESET.
+NES:      save in the game, press L and R together, choose Save, then RESET.
+
+DOWNLOADED SAVES
+Use Super64 Manager, Saves tab, Import saves. It converts them for each emulator;
+copying the files by hand only works for some N64 games.
 
 START MENU
 Games      N64, NES, SNES and GB / GBC tabs, filled from the whole card, plus

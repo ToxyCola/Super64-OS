@@ -6,7 +6,7 @@ Includes a Windows program that fills the SD card.
 ![Screens](docs/screens.png)
 
 - **`firmware/`** - the menu, a fork of [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu)
-- **`manager/`** - Super64 Manager for Windows (C#): adds games, downloads art, installs the menu
+- **`manager/`** - Super64 Manager for Windows (C#): adds games, downloads art, imports and exports saves, installs the menu
 - **`docs/USER-GUIDE.txt`** - installing, controls and how saving works
 
 The menu is a file on the SD card (`ED64P/OS64P.v64`). Nothing is flashed to the cart.
@@ -21,7 +21,8 @@ Tested in an emulated cart only, not yet on real hardware.
 ## Building the manager
 
 Run `manager/build.sh` (needs Mono's `mcs`). It embeds `firmware.zip`, which holds the built menu and the
-emulators, so update that file after changing the menu. `carts.gz` comes from `make_carts.py` and LaunchBox's metadata.
+emulators, so update that file after changing the menu. `savetypes.txt` comes from `make_savetypes.py` and the menu's
+`rom_info.c`; rebuild it if that table changes. `carts.gz` comes from `make_carts.py` and LaunchBox's metadata.
 
 ## Where things are
 
@@ -32,6 +33,7 @@ emulators, so update that file after changing the menu. `carts.gz` comes from `m
 | Game sorting | `firmware/src/menu/library.c` |
 | 3D cartridges | `firmware/src/menu/ui_components/cart3d.c` |
 | Crash screen | `firmware/src/menu/crash.c` |
+| Save conversion | `manager/Saves.cs` |
 
 ## Licences
 
