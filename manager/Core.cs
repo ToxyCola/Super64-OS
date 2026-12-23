@@ -80,6 +80,13 @@ namespace Super64Manager
             return -1;
         }
 
+        /// <summary>This menu, or the one it is based on. The firmware leaves these out of its lists too.</summary>
+        public static bool IsMenu(byte[] h, int swap)
+        {
+            string title = new string(Enumerable.Range(0x20, 20).Select(i => (char)h[i ^ swap]).ToArray());
+            return title.StartsWith("Super64 Menu", StringComparison.OrdinalIgnoreCase) || title.StartsWith("N64FlashcartMenu", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>Same rules as the firmware's library_classify_n64(), so both agree on the tab.</summary>
         public static GameSystem ClassifyN64(byte[] h, int swap, out string serial)
         {
@@ -136,7 +143,7 @@ namespace Super64Manager
             }
 
             int swap = N64Swap(raw);
-            if (swap < 0 || raw.Length < 8192) return null;
+            if (swap < 0 || raw.Length < 8192 || IsMenu(raw, swap)) return null;
             rom.System = ClassifyN64(raw, swap, out rom.Serial);
             if (swap != 0)
             {
@@ -196,7 +203,7 @@ namespace Super64Manager
                 try
                 {
                     var request = (HttpWebRequest)WebRequest.Create(url);
-                    request.UserAgent = "Super64Manager/1.2";
+                    request.UserAgent = "Super64Manager/1.2.1";
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 30000;
                     using (var response = request.GetResponse())
@@ -720,7 +727,7 @@ namespace Super64Manager
             {
                 var h = Head(path, 0x40);
                 int swap = Rom.N64Swap(h);
-                if (swap < 0) return null;
+                if (swap < 0 || Rom.IsMenu(h, swap)) return null;
                 g.System = Rom.ClassifyN64(h, swap, out g.Serial);
             }
             g.HasBox = File.Exists(ArtPath(path, ArtKind.Box));

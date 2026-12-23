@@ -22,7 +22,7 @@
 #include "utils/utils.h"
 
 #define CACHE_FILE          "menu/library.txt"
-#define CACHE_VERSION       "S64LIB2"
+#define CACHE_VERSION       "S64LIB3"
 #define MAX_DEPTH           (8)
 #define MAX_PATH            (512)
 #define MAX_GAMES           (6000)
@@ -88,6 +88,14 @@ library_type_t library_classify_n64 (const uint8_t *raw) {
     else if (((magic >> 16) & 0xFF) == 0x80) swap = 1;  /* .v64, byte swapped */
     else if ((magic & 0xFF) == 0x80) swap = 3;          /* .n64, little endian */
     else return LIBRARY_UNKNOWN;
+
+    /* This menu, or the one it is based on, is not a game, whatever its file is called. */
+    static const char *menus[] = { "Super64 Menu", "N64FlashcartMenu", NULL };
+    char title[21] = "";
+    for (int i = 0; i < 20; i++) title[i] = raw[(0x20 + i) ^ swap];
+    for (int i = 0; menus[i]; i++) {
+        if (strncasecmp(title, menus[i], strlen(menus[i])) == 0) return LIBRARY_UNKNOWN;
+    }
 
     for (int i = 0; i < 4; i++) code[i] = raw[(0x3B + i) ^ swap];
 

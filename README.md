@@ -11,7 +11,7 @@ It has two parts:
 |---|---|
 | ![Start menu](docs/images/start-menu.png) | ![Game list](docs/images/game-list.png) |
 
-> **Status:** version 0.3.1, tested in an emulated cart only. It has not been confirmed on a real Super 64 or ED64 Plus yet, so back up your SD card first.
+> **Status:** version 0.3.2, tested in an emulated cart only. It has not been confirmed on a real Super 64 or ED64 Plus yet, so back up your SD card first.
 > The menu is just a file on the card. Nothing is written to the cart itself, and putting the old file back undoes everything.
 
 ## Contents
@@ -110,7 +110,7 @@ Opens after the startup animation. Press any button to skip the animation.
 How it works:
 
 - The first visit after turning on looks through the card. Results are remembered, so later scans are quicker.
-- Files are checked, not just their names. A broken `.nes` or `.gb` file is left out.
+- Files are checked, not just their names. A broken `.nes` or `.gb` file is left out, and so is any copy of this menu.
 - ROM hacks normally show under **N64**, because they keep the original game's ID.
 - The lists hold up to 6,000 games, or 1,200 without an Expansion Pak. The rest are still under Files.
 - Games inside zips only show under **Files**. Extract them there, or let the manager unpack them.
