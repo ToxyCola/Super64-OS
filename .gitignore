@@ -1,0 +1,4 @@
+firmware/build/
+firmware/output/
+firmware/filesystem/menu/
+manager/*.exe

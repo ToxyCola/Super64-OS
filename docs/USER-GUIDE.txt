@@ -1,0 +1,59 @@
+SUPER 64 MENU 0.3
+For the Super 64 / ED64 Plus N64 cartridge
+
+BEFORE YOU START
+Copy your whole SD card to a folder on your PC. The menu is only a file on the
+card, so putting the old file back always undoes this.
+
+TRY IT FIRST
+1. Copy Try-first/Super64Menu.z64 to the card like any game.
+2. Start it from the cart's current menu and look around.
+Games started this way will not save. That only works once it is installed.
+
+INSTALL
+1. On the card, rename ED64P/OS64P.v64 to OS64P-old.v64.
+2. Copy the ED64P and menu folders from this download to the top of the card.
+3. Put the card back and turn the console on.
+
+TO GO BACK
+Delete ED64P/OS64P.v64 and rename OS64P-old.v64 back to OS64P.v64.
+
+SAVING: IMPORTANT
+This cart has no battery. When you finish playing, press RESET on the console
+and wait for the menu to say "Saved" BEFORE you turn the power off.
+Saves go in a "saves" folder next to each game. The one before is kept as .bak.
+Old saves: copy them into that folder with the game's name and a .sav ending.
+
+GAME BOY SAVES NEED ONE MORE STEP: save in the game, press C-down, then RESET.
+
+START MENU
+Games      N64, NES, SNES and GB / GBC tabs, filled from the whole card, plus
+           Recent, Favorites and Files. Zipped games are only under Files.
+Saves      Back up, restore or delete game saves, and copy Controller Paks to and
+           from the card.
+Settings   Settings.
+Homebrew   N64 homebrew. ROM hacks normally show under N64, because they keep the
+           original game's ID.
+START continues the last game.
+
+BOX AND CARTRIDGE ART
+Super64 Manager (Windows) downloads it and puts it on the card. The cartridge photo
+becomes the spinning 3D cartridge.
+
+CONTROLS
+D-pad or stick: move and change tab     C up/down: skip 10
+A: choose   B: back   START: menu   R: options
+
+GAME BOY CONTROLS
+Select: Z    Start: START    C-down: keep save    C-up (hold): go back to it
+C-left: emulator settings    C-right: fast forward
+
+IF THE MENU CRASHES
+It says what went wrong. Press RESET to start again; a photo of it helps to fix it.
+
+WIDESCREEN
+Settings > General > Widescreen Menu. For TVs that stretch to 16:9.
+It only changes this menu, never games.
+
+LICENSE
+The menu is AGPL-3.0; its source is in Super64Menu-source.zip.
