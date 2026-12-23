@@ -13,7 +13,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Super64 Manager")]
 [assembly: AssemblyProduct("Super64 Manager")]
 [assembly: AssemblyDescription("Game manager for the Super 64 menu")]
-[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 namespace Super64Manager
 {
@@ -84,6 +84,7 @@ namespace Super64Manager
         readonly Label pcFolderLabel = new Label { AutoSize = true, ForeColor = Quiet };
         readonly CheckBox officialNames = new CheckBox { Text = "Use official game names", Checked = true, AutoSize = true };
         readonly CheckBox getArt = new CheckBox { Text = "Download art", Checked = true, AutoSize = true };
+        readonly CheckBox getCheats = new CheckBox { Text = "Download cheats", Checked = true, AutoSize = true };
         readonly PictureBox boxView = NewPicture(), cartView = NewPicture();
         readonly Label previewName = new Label { Dock = DockStyle.Top, Height = 44, TextAlign = ContentAlignment.MiddleCenter, AutoEllipsis = true };
         readonly ProgressBar progress = new ProgressBar { Dock = DockStyle.Fill, Maximum = 1000 };
@@ -199,6 +200,7 @@ namespace Super64Manager
             var row = ToolRow();
             row.Controls.Add(Command("Add games...", (s, e) => PickAndAdd(), true, true));
             row.Controls.Add(Command("Get art", (s, e) => GetArt(), true));
+            row.Controls.Add(Command("Get cheats", (s, e) => GetCheats(), true));
             row.Controls.Add(Command("Remove", (s, e) => RemoveGames(), true));
             row.Controls.Add(Command("Install menu", (s, e) => InstallMenu(), true));
             filter.Items.AddRange(new object[] { "All games", "N64", "NES", "SNES", "GB", "GBC", "Homebrew" });
@@ -211,13 +213,14 @@ namespace Super64Manager
             filter.SelectedIndexChanged += (s, e) => ShowGames();
             search.TextChanged += (s, e) => ShowGames();
 
-            cardList.Columns.Add("Name", 330);
+            cardList.Columns.Add("Name", 310);
             cardList.Columns.Add("System", 80);
             cardList.Columns.Add("Region", 64);
             cardList.Columns.Add("Size", 72, HorizontalAlignment.Right);
             cardList.Columns.Add("Box", 46);
             cardList.Columns.Add("Cart", 46);
             cardList.Columns.Add("Save", 46);
+            cardList.Columns.Add("Cheats", 56, HorizontalAlignment.Right);
             cardList.SelectedIndexChanged += (s, e) => ShowPreview();
             cardList.KeyDown += (s, e) =>
             {
@@ -232,9 +235,12 @@ namespace Super64Manager
 
             var menu = new ContextMenuStrip();
             menu.Items.Add("Get art", null, (s, e) => GetArt());
+            menu.Items.Add("Get cheats", null, (s, e) => GetCheats());
             menu.Items.Add("Choose box picture...", null, (s, e) => ChoosePicture(ArtKind.Box));
             menu.Items.Add("Choose cartridge picture...", null, (s, e) => ChoosePicture(ArtKind.Cart));
             menu.Items.Add("Import save...", null, (s, e) => PickAndImport(Selected().FirstOrDefault()));
+            menu.Items.Add("Import cheat file...", null, (s, e) => ImportCheats());
+            menu.Items.Add("Delete cheats", null, (s, e) => DeleteCheats());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Remove from card", null, (s, e) => RemoveGames());
             menu.Opening += (s, e) => e.Cancel = running != null || cardList.SelectedItems.Count == 0;
@@ -312,7 +318,7 @@ namespace Super64Manager
 
         Control BuildPreview()
         {
-            var side = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Paper, RowCount = 6, ColumnCount = 1, Padding = new Padding(8) };
+            var side = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Paper, RowCount = 7, ColumnCount = 1, Padding = new Padding(8) };
             side.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             side.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             side.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
@@ -325,7 +331,9 @@ namespace Super64Manager
             side.Controls.Add(cartView, 0, 2);
             side.Controls.Add(new Label { Text = "When adding games:", AutoSize = true, ForeColor = Quiet, Margin = new Padding(3, 8, 3, 2) }, 0, 3);
             side.Controls.Add(officialNames, 0, 4);
+            side.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             side.Controls.Add(getArt, 0, 5);
+            side.Controls.Add(getCheats, 0, 6);
             return side;
         }
 
@@ -467,7 +475,7 @@ namespace Super64Manager
                 long free = target.FreeSpace;
                 space.Text = string.Format("{0} game{1}{2}", games.Count, games.Count == 1 ? "" : "s", free == long.MaxValue ? "" : "   " + SizeText(free) + " free");
                 status.Text = finalStatus ?? (version == null || version == "other" ? "The Super 64 menu is not on this card yet. Use Install menu."
-                    : string.CompareOrdinal(version, "0.3.2") < 0 ? "This card has menu " + version + ". Use Install menu to update it to 0.3.2."
+                    : string.CompareOrdinal(version, "0.4.0") < 0 ? "This card has menu " + version + ". Use Install menu to update it to 0.4.0."
                     : "Menu " + version + " is on this card.");
             });
         }
@@ -499,6 +507,7 @@ namespace Super64Manager
                 i.SubItems.Add(g.HasBox ? "Yes" : "-");
                 i.SubItems.Add(g.HasCart ? "Yes" : "-");
                 i.SubItems.Add(g.HasSave ? "Yes" : "-");
+                i.SubItems.Add(g.Cheats > 0 ? g.Cheats.ToString() : "-").Tag = (long)g.Cheats;
                 items.Add(i);
             }
             cardList.Items.AddRange(items.ToArray());
@@ -591,9 +600,9 @@ namespace Super64Manager
             if (card == null || running != null) return;
             if (files.Count == 0) { status.Text = "No games to add."; return; }
             var target = card;
-            bool names = officialNames.Checked, art = getArt.Checked;
+            bool names = officialNames.Checked, art = getArt.Checked, cheats = getCheats.Checked;
             Card.AddResult result = null;
-            Run("Adding games...", job => result = target.Add(files, names, art, job), job =>
+            Run("Adding games...", job => result = target.Add(files, names, art, cheats, job), job =>
             {
                 string text = result == null ? "Stopped." : string.Format("Added {0} game{1}{2}.", result.Added, result.Added == 1 ? "" : "s",
                     result.Skipped > 0 ? ", " + result.Skipped + " already on the card" : "");
@@ -618,6 +627,44 @@ namespace Super64Manager
             });
         }
 
+        void GetCheats()
+        {
+            var chosen = Selected().Where(g => g.System != GameSystem.Homebrew).ToList();
+            if (chosen.Count == 0 && Selected().Count > 0) { status.Text = "There are no cheat lists for homebrew."; return; }
+            if (chosen.Count == 0) chosen = games.Where(g => g.Cheats == 0 && g.System != GameSystem.Homebrew).ToList();
+            if (chosen.Count == 0) { status.Text = "Every game already has cheats. Select games to look for new ones."; return; }
+            int got = 0, without = 0;
+            Run("Finding cheats...", job => got = Cheats.Fetch(chosen, job, out without), job =>
+            {
+                ShowProblems(job, "Some cheats could not be downloaded:");
+                ReloadCard(string.Format("{0} game{1} now {2} cheats.{3}", got, got == 1 ? "" : "s", got == 1 ? "has" : "have",
+                    without > 0 ? (without == 1 ? " One has none online." : " " + without + " have none online.") : ""));
+            });
+        }
+
+        void ImportCheats()
+        {
+            var g = Selected().FirstOrDefault();
+            if (g == null) return;
+            using (var d = new OpenFileDialog { Title = "Choose a cheat file for " + g.Name, Filter = "RetroArch cheat files|*.cht|All files|*.*" })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try { status.Text = Cheats.Import(g, d.FileName) + " cheats for " + g.Name + "."; }
+                catch (IOException e) { MessageBox.Show(this, e.Message, Text); return; }
+                g.Cheats = CheatFile.Count(g.Path);
+                ShowGames();
+            }
+        }
+
+        void DeleteCheats()
+        {
+            var chosen = Selected().Where(g => g.Cheats > 0).ToList();
+            if (chosen.Count == 0) { status.Text = "There are no cheats to delete."; return; }
+            string what = chosen.Count == 1 ? "\"" + chosen[0].Name + "\"" : chosen.Count + " games";
+            if (MessageBox.Show(this, "Delete the cheats of " + what + " from the card?", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            Run("Deleting cheats...", job => { foreach (var g in chosen) File.Delete(CheatFile.PathFor(g.Path)); }, job => ReloadCard("Cheats deleted."));
+        }
+
         void ChoosePicture(ArtKind kind)
         {
             var g = Selected().FirstOrDefault();
@@ -637,7 +684,7 @@ namespace Super64Manager
             var chosen = Selected();
             if (chosen.Count == 0) { status.Text = "Select the games to remove first."; return; }
             string what = chosen.Count == 1 ? "\"" + chosen[0].Name + "\"" : chosen.Count + " games";
-            if (MessageBox.Show(this, "Delete " + what + " from the card? This cannot be undone.\n\nSaves are kept.", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            if (MessageBox.Show(this, "Delete " + what + " from the card? This cannot be undone.\n\nIts art and cheats go too. Saves are kept.", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
             var target = card;
             Run("Removing...", job => target.Remove(chosen), job => ReloadCard("Removed " + what + "."));
         }
@@ -659,7 +706,7 @@ namespace Super64Manager
             string version = card.FirmwareVersion();
             string text = version == "other"
                 ? "Install the Super 64 menu on " + card.Root + "?\n\nThe menu that is there now will be kept as ED64P\\OS64P-old.v64. To go back, delete OS64P.v64 and rename that file."
-                : "Install Super 64 menu 0.3.2 and the NES, SNES and Game Boy emulators on " + card.Root + "?\n\nGames and saves are not touched.";
+                : "Install Super 64 menu 0.4.0 and the NES, SNES and Game Boy emulators on " + card.Root + "?\n\nGames and saves are not touched.";
             if (MessageBox.Show(this, text, Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             var target = card;
             Run("Installing...", job => target.InstallFirmware(job), job => ReloadCard(job.Cancelled ? "Stopped." : null));

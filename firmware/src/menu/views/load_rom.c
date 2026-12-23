@@ -3,7 +3,7 @@
 #include "../ui_components/ipl.h"
 #include "../bookkeeping.h"
 #include "../cart_load.h"
-#include "../datel_codes.h"
+#include "../cheat_list.h"
 #include "../rom_info.h"
 #include "../sound.h"
 #include "../shadow_cpak.h"
@@ -18,7 +18,7 @@ static bool show_advanced_info_message = false;
 static bool show_expansion_pak_warning = false;
 static bool show_shadow_cpak_warning;
 static bool launch_without_shadow_cpak;
-static bool boot_without_cheats = false;
+static bool with_cheats, cheats_found;
 static component_boxart_t *boxart;
 static component_boxart_t *pending_boxart;
 static bool boxart_sd_fallback_attempted = false;
@@ -436,7 +436,6 @@ static inline const char *format_boolean_type (bool bool_value) {
 static int get_rom_cic_override_current_selection (menu_t *menu);
 static int get_rom_save_override_current_selection (menu_t *menu);
 static int get_rom_tv_override_current_selection (menu_t *menu);
-static int get_rom_cheat_override_current_selection (menu_t *menu);
 
 static void set_cic_type (menu_t *menu, void *arg) {
     rom_cic_type_t cic_type = (rom_cic_type_t) (arg);
@@ -484,37 +483,8 @@ static void set_autoload_type (menu_t *menu, void *arg) {
 }
 #endif
 
-static void set_cheat_option(menu_t *menu, void *arg) {
-    debugf("Load Rom: setting cheat option to %d\n", (int)arg);
-    if (!is_memory_expanded()) {
-        // If the Expansion pak is not installed, we cannot use cheats, and force it to off (just incase).
-        rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, false);
-        menu_show_error(menu, "Datel Cheats require an Expansion Pak");
-        menu->browser.reload = true;
-    }
-    else {
-        bool enabled = (bool)arg;
-        rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, enabled);
-        if (enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
-            // Load the cheat list right away so it's ready to apply without requiring a
-            // separate Datel Code Editor visit first. Skipped if the user already applied
-            // (possibly unsaved) changes via the editor for this exact ROM, so enabling
-            // the setting afterwards doesn't discard them.
-            load_cheats_for_rom_path(menu->load.rom_path);
-        }
-        menu->browser.reload = true;
-    }
-}
-
 static void open_datel_code_editor (menu_t *menu, void *arg) {
     (void)arg;
-
-    if (!is_memory_expanded()) {
-        rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, false);
-        menu_show_error(menu, "Datel Cheats require an Expansion Pak");
-        menu->browser.reload = true;
-        return;
-    }
 
     menu->next_mode = MENU_MODE_DATEL_CODE_EDITOR;
 }
@@ -711,14 +681,6 @@ static component_context_menu_t set_tv_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-static component_context_menu_t set_cheat_options_menu = {
-    .get_default_selection = get_rom_cheat_override_current_selection,
-    .list = {
-    { .text = "Enabled", .action = set_cheat_option, .arg = (void *) (true)},
-    { .text = "Disabled", .action = set_cheat_option, .arg = (void *) (false)},
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
 static int get_rom_clear_rdram_current_selection (menu_t *menu);
 
 static component_context_menu_t set_clear_rdram_options_menu = {
@@ -736,8 +698,7 @@ static component_context_menu_t options_context_menu = { .list = {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     { .text = "Set ROM to autoload", .action = set_autoload_type },
 #endif
-    { .text = "Use Cheats", .submenu = &set_cheat_options_menu },
-    { .text = "Datel Code Editor", .action = open_datel_code_editor },
+    { .text = "Write Cheat Codes", .action = open_datel_code_editor },
     { .text = "Clear RDRAM on boot", .submenu = &set_clear_rdram_options_menu },
     { .text = "Add to favorites", .action = add_favorite },
     COMPONENT_CONTEXT_MENU_LIST_END,
@@ -782,12 +743,6 @@ static int get_rom_tv_override_current_selection (menu_t *menu) {
         (void *) (menu->load.rom_info.boot_override.tv_type));
 }
 
-static int get_rom_cheat_override_current_selection (menu_t *menu) {
-    return find_menu_item_index_by_arg(
-        &set_cheat_options_menu,
-        (void *) (menu->load.rom_info.settings.cheats_enabled ? true : false));
-}
-
 static int get_rom_clear_rdram_current_selection (menu_t *menu) {
     return find_menu_item_index_by_arg(
         &set_clear_rdram_options_menu,
@@ -796,17 +751,6 @@ static int get_rom_clear_rdram_current_selection (menu_t *menu) {
 
 static bool rom_requires_missing_expansion_pak (menu_t *menu) {
     return (menu->load.rom_info.features.expansion_pak == EXPANSION_PAK_REQUIRED) && !is_memory_expanded();
-}
-
-/** @brief Check whether this ROM has cheats enabled and at least one enabled cheat code loaded. */
-static bool rom_has_enabled_cheats_available (menu_t *menu) {
-    if (!is_memory_expanded() || !menu->load.rom_info.settings.cheats_enabled ||
-        !cheats_loaded_for_rom_path(menu->load.rom_path)) {
-        return false;
-    }
-    uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
-    size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
-    return cheat_item_count > 2; // account for at least one valid cheat code, excluding the trailing zeros
 }
 
 /**
@@ -833,30 +777,8 @@ static void compute_advanced_homebrew_info (menu_t *menu) {
     rom_info_read_libdragon_version(menu->load.rom_path, &advanced_homebrew_libdragon_version);
 }
 
-static void confirm_launch_with_cheats (menu_t *menu, void *arg) {
-    (void)arg;
-    boot_without_cheats = false;
-    menu->load_pending.rom_file = true;
-}
-
-static void confirm_launch_without_cheats (menu_t *menu, void *arg) {
-    (void)arg;
-    boot_without_cheats = true;
-    menu->load_pending.rom_file = true;
-}
-
-static component_context_menu_t cheats_load_confirm_menu = { .list = {
-    { .text = "Launch with Cheats", .action = confirm_launch_with_cheats },
-    { .text = "Launch without Cheats", .action = confirm_launch_without_cheats },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
 static void process (menu_t *menu) {
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
-        return;
-    }
-
-    if (ui_components_context_menu_process(menu, &cheats_load_confirm_menu)) {
         return;
     }
 
@@ -883,12 +805,10 @@ static void process (menu_t *menu) {
     }
 
     if (menu->actions.enter) {
+        with_cheats = false;
         if (rom_requires_missing_expansion_pak(menu)) {
             show_expansion_pak_warning = true;
             sound_play_effect(SFX_ERROR);
-        } else if (rom_has_enabled_cheats_available(menu)) {
-            ui_components_context_menu_show(&cheats_load_confirm_menu);
-            sound_play_effect(SFX_SETTING);
         } else {
             menu->load_pending.rom_file = true;
         }
@@ -898,6 +818,8 @@ static void process (menu_t *menu) {
     } else if (menu->actions.options) {
         ui_components_context_menu_show(&options_context_menu);
         sound_play_effect(SFX_SETTING);
+    } else if (menu->actions.l_context) {
+        menu_open_cheats(menu, menu->load.rom_path, CHEAT_N64);
     } else if (menu->actions.lz_context) {
         if (show_extra_info_message) {
             show_extra_info_message = false;
@@ -971,7 +893,7 @@ static void draw (menu_t *menu, surface_t *d) {
             { "Expansion Pak", format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak) },
             { "Rumble Pak", format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak) },
             { "Transfer Pak", format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak) },
-            { "Cheats", format_boolean_type(menu->load.rom_info.settings.cheats_enabled) },
+            { "Cheats", cheats_found ? "On the card, press L" : "None on the card" },
         };
         for (int i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
             int y = 278 + (i * 20);
@@ -982,7 +904,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "^01A^00 Play    ^01B^00 Back"
+            "^01A^00 Play    ^01B^00 Back    ^01L^00 Cheats"
         );
 
         ui_components_actions_bar_text_draw(
@@ -1100,7 +1022,6 @@ static void draw (menu_t *menu, surface_t *d) {
         }
 
         ui_components_context_menu_draw(&options_context_menu);
-        ui_components_context_menu_draw(&cheats_load_confirm_menu);
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
 #endif
@@ -1237,35 +1158,11 @@ static void load (menu_t *menu) {
         default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
     }
 
-    // Handle cheat codes only if Expansion Pak is present, cheats are enabled, and the
-    // user didn't choose to launch without them for this one boot (see
-    // confirm_launch_without_cheats()).
-    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled &&
-        !boot_without_cheats && cheats_loaded_for_rom_path(menu->load.rom_path)) {
-        uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
-        size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
-
-        if (cheat_item_count > 2) { // account for at least one valid cheat code (address and value), excluding the last two 0s
-            // Allocate memory for the cheats array
-            uint32_t *cheats = malloc(cheat_item_count * sizeof(uint32_t));
-            if (cheats) {
-                memcpy(cheats, tmp_cheats, cheat_item_count * sizeof(uint32_t));
-                for (size_t i = 0; i + 1 < cheat_item_count; i += 2) {
-                    debugf("Cheat %u: Address: 0x%08lX, Value: 0x%08lX\n", i / 2, cheats[i], cheats[i + 1]);
-                }
-                debugf("Cheats enabled, %u cheats found\n", cheat_item_count / 2);
-                menu->boot_params->cheat_list = cheats;
-            } else {
-                debugf("Failed to allocate memory for cheat list\n");
-                menu->boot_params->cheat_list = NULL;
-            }
-        } else {
-            debugf("Cheats enabled, but no cheats found\n");
-            menu->boot_params->cheat_list = NULL;
-        }
-    } else {
-        debugf("Cheats disabled, Expansion Pak not present, or launching without cheats\n");
-        menu->boot_params->cheat_list = NULL;
+    menu->boot_params->cheat_list = NULL;
+    if (with_cheats) {
+        rom_expansion_pak_t pak = menu->load.rom_info.features.expansion_pak;
+        menu->boot_params->cheat_list = cheat_list_n64(menu->load.rom_info.boot_address,
+            pak == EXPANSION_PAK_REQUIRED || pak == EXPANSION_PAK_RECOMMENDED);
     }
 
     menu->boot_params->clear_rdram = menu->load.rom_info.settings.clear_rdram_enabled;
@@ -1347,7 +1244,6 @@ void view_load_rom_init (menu_t *menu) {
     show_expansion_pak_warning = false;
     show_shadow_cpak_warning = false;
     launch_without_shadow_cpak = false;
-    boot_without_cheats = false;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
     rom_err_t err = rom_config_load(menu->load.rom_path, &menu->load.rom_info);
@@ -1363,19 +1259,22 @@ void view_load_rom_init (menu_t *menu) {
         return;
     }
 
-    if (!is_memory_expanded()) {
-        menu->load.rom_info.settings.cheats_enabled = false;
+    path_t *cheat_file = path_clone(menu->load.rom_path);
+    path_ext_replace(cheat_file, "cht");
+    cheats_found = file_exists(path_get(cheat_file));
+    if (!cheats_found) {
+        path_ext_replace(cheat_file, "datel");
+        cheats_found = file_exists(path_get(cheat_file));
     }
+    path_free(cheat_file);
 
-    // Keep the in-memory cheat list in sync with the currently displayed ROM: cheats are
-    // applied straight from here (see load()) without requiring a Datel Code Editor visit.
-    // Skipped if already in sync for this exact ROM (e.g. returning from the Datel Code
-    // Editor, or from the full description view, or after re-enabling the setting), since
-    // the editor's "Apply to ROM" is intentionally volatile and must not be clobbered by
-    // reloading from the saved file.
-    if (menu->load.rom_info.settings.cheats_enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
-        load_cheats_for_rom_path(menu->load.rom_path);
+    /* Back from the Cheats page with a choice made. */
+    with_cheats = cheat_start == CHEAT_START_WITH;
+    if (cheat_start != CHEAT_START_NONE) {
+        if (rom_requires_missing_expansion_pak(menu)) show_expansion_pak_warning = true;
+        else menu->load_pending.rom_file = true;
     }
+    cheat_start = CHEAT_START_NONE;
 
     if (menu->load.rom_info.meta.size_limit_exceeded) {
         menu_show_error(menu, "ROM metadata was skipped\nmetadata.ini exceeds size limit");
@@ -1421,7 +1320,6 @@ void view_load_rom_init (menu_t *menu) {
             );
         }
         ui_components_context_menu_init(&options_context_menu);
-        ui_components_context_menu_init(&cheats_load_confirm_menu);
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
 #endif
@@ -1474,7 +1372,7 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         // Preserve history/favorite context across a round-trip to the full description
         // view, so view_load_rom_init() reloads the same ROM entry when we return,
         // rather than falling back to whatever is currently selected in the browser.
-        if (menu->next_mode != MENU_MODE_TEXT_VIEWER) {
+        if (menu->next_mode != MENU_MODE_TEXT_VIEWER && menu->next_mode != MENU_MODE_CHEATS) {
             menu->load.load_history_id = -1;
             menu->load.load_favorite_id = -1;
         }

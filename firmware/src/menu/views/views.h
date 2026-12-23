@@ -9,6 +9,7 @@
 #ifndef VIEWS_H__
 #define VIEWS_H__
 
+#include "../cheat_list.h"
 #include "../ui_components.h"
 #include "../menu_state.h"
 
@@ -413,6 +414,12 @@ void view_extract_file_init(menu_t *menu);
  * @param display Pointer to the display surface.
  */
 void view_extract_file_display(menu_t *menu, surface_t *display);
+
+/** One game's cheats, with the choice to start it with or without them. */
+void view_cheats_init (menu_t *menu);
+void view_cheats_display (menu_t *menu, surface_t *display);
+/** Opens it from a game's page, which it returns to. */
+void menu_open_cheats (menu_t *menu, path_t *game, cheat_system_t system);
 
 /**
  * @brief Show an error message in the menu.

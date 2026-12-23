@@ -208,18 +208,10 @@ static void process(menu_t *menu) {
                 sound_play_effect(SFX_SETTING);
                 show_message_save_confirm = false;
             }
-            else if (menu->datel_editor.standalone_path) {
-                // Standalone mode (opened directly from the browser): there's no loaded
-                // ROM to apply these cheats to, so "A" just saves, same as "L|Z" below.
-                debugf("Cheat Editor: Prompting to save cheats (standalone).\n");
+            else {
+                // The Cheats page and the cart only ever use what is in the file.
                 show_message_save_confirm = true;
                 sound_play_effect(SFX_SETTING);
-            }
-            else {
-                set_cheat_codes(cheat_codes);
-                menu->next_mode = MENU_MODE_LOAD_ROM;
-                debugf("Cheat Editor: Applying cheats.\n");
-                sound_play_effect(SFX_ENTER);
             }
         } else if (menu->actions.back) {
             if (show_message_save_confirm) {
@@ -424,11 +416,8 @@ static void draw (menu_t *menu, surface_t *display) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        menu->datel_editor.standalone_path
-            ? "A: Save\n"
-              "B: Back"
-            : "A: Apply to ROM\n"
-              "B: Back"
+        "A: Save\n"
+        "B: Back"
     );
 
     ui_components_actions_bar_text_draw(
@@ -499,9 +488,7 @@ void view_datel_code_editor_init (menu_t *menu) {
             menu->datel_editor.standalone_path = NULL;
             return;
         }
-    } else if (!cheats_loaded_for_rom_path(menu->load.rom_path)) {
-        // Only reload from the cheat file if not already in sync for this exact ROM, so
-        // re-entering the editor doesn't discard a previous, still-unsaved Apply to ROM.
+    } else {
         if (!load_cheats_for_rom_path(menu->load.rom_path)) {
             menu_show_error(menu, "Couldn't load cheat file\nExisting file was not changed");
             return;

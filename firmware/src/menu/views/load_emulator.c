@@ -24,6 +24,18 @@ static const char *emu_dev_rom_extensions[] = { "emu", NULL};
 
 
 static cart_load_emu_type_t emu_type;
+static bool with_cheats, cheats_found;
+
+/** False for the systems that have no cheats here. */
+static bool cheat_system (cheat_system_t *system) {
+    switch (emu_type) {
+        case CART_LOAD_EMU_TYPE_NES: *system = CHEAT_NES; return true;
+        case CART_LOAD_EMU_TYPE_SNES: *system = CHEAT_SNES; return true;
+        case CART_LOAD_EMU_TYPE_GAMEBOY:
+        case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR: *system = CHEAT_GB; return true;
+        default: return false;
+    }
+}
 
 static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
     switch (emulator_info) {
@@ -52,11 +64,17 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
 
 
 static void process (menu_t *menu) {
+    cheat_system_t system;
     if (menu->actions.enter) {
+        with_cheats = false;
         menu->load_pending.emulator_file = true;
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = menu->list_mode;
+    } else if (menu->actions.l_context && cheat_system(&system)) {
+        path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+        menu_open_cheats(menu, path, system);
+        path_free(path);
     }
 }
 
@@ -102,6 +120,13 @@ static void draw (menu_t *menu, surface_t *d) {
         STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
         "^01A^00 Play    ^01B^00 Back"
     );
+    cheat_system_t system;
+    if (cheat_system(&system)) {
+        ui_components_actions_bar_text_draw(
+            STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
+            cheats_found ? "^01L^00 Cheats" : "^01L^00 ^%02XCheats^00", STL_GRAY
+        );
+    }
 
     rdpq_detach_show();
 }
@@ -122,7 +147,7 @@ static void draw_progress (float progress) {
 }
 
 static void load (menu_t *menu) {
-    cart_load_err_t err = cart_load_emulator(menu, emu_type, draw_progress);
+    cart_load_err_t err = cart_load_emulator(menu, emu_type, with_cheats, draw_progress);
 
     if (err != CART_LOAD_OK) {
         menu_show_error(menu, cart_load_convert_error_message(err));
@@ -169,6 +194,16 @@ void view_load_emulator_init (menu_t *menu) {
         menu_show_error(menu, "Unsupported ROM");
     }
     art_select(menu->storage_prefix, path_get(path));
+
+    path_t *cht = path_clone(path);
+    path_ext_replace(cht, "cht");
+    cheats_found = file_exists(path_get(cht));
+    path_free(cht);
+
+    /* Back from the Cheats page with a choice made. */
+    with_cheats = cheat_start == CHEAT_START_WITH;
+    if (cheat_start != CHEAT_START_NONE) menu->load_pending.emulator_file = true;
+    cheat_start = CHEAT_START_NONE;
 
     path_free(path);
 }

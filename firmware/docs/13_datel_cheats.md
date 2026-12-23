@@ -1,5 +1,8 @@
 ## Cheats (Gameshark, etc.)
 
+> [!NOTE]
+> This guide is from N64FlashcartMenu. In Super64 OS, cheats are switched on and off on a page of their own: press `L` on a game. See "Cheats" in the main README. There is no `Use Cheats` setting, and `A` never asks.
+
 > [!WARNING]
 > **THIS FEATURE IS EXPERIMENTAL**
 

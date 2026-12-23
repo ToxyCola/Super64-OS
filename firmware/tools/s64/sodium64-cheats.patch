@@ -1,0 +1,91 @@
+--- a/src/main.S	2026-12-23 13:20:06.758516461 -0500
++++ b/src/main.S	2026-12-23 16:55:50.700814977 -0500
+@@ -39,6 +39,12 @@
+ skip_emulate: .byte 0
+ frame_count: .byte 0
+ 
++// Super64: cheats left on the cart by the menu, just below the game ROM
++// Layout: "S64C", count, then count pairs of (offset into WRAM, value)
++.align 4
++cheat_table: .byte 0:0x800
++cheat_regs: .dword 0:4
++
+ .section .boot
+ .set noreorder
+ 
+@@ -137,6 +143,33 @@
+     bnez t1, pi_wait1
+     nop
+ 
++    // Super64: use DMA to copy the cheat table from the cart to memory
++    lui t0, 0xA460 // PI register upper address
++    la t1, cheat_table
++    sw t1, 0x0000(t0) // PI_DRAM_ADDR
++    li t1, 0x101FF000 // Cart ROM, 4KB before the game
++    sw t1, 0x0004(t0) // PI_CART_ADDR
++    li t1, 0x000007FF // 2KB size
++    sw t1, 0x000C(t0) // PI_WR_LEN
++
++pi_wait3:
++    // Wait for the DMA to complete
++    lw t1, 0x0010(t0) // PI_STATUS
++    andi t1, t1, 0x1 // DMA busy
++    bnez t1, pi_wait3
++    nop
++
++    // Ignore the table if it is not there
++    la t2, cheat_table
++    lui t1, 0x2000 // Uncached
++    or t2, t2, t1
++    lw t0, 0(t2)
++    li t1, 0x53363443 // "S64C"
++    beq t0, t1, cheats_ready
++    nop
++    sw zero, 4(t2)
++cheats_ready:
++
+     // Initialize the emulator
+     jal reset_tlb
+     nop
+@@ -267,6 +300,31 @@
+     nop
+ 
+ check_frame:
++    // Super64: write every cheat to work RAM, once per V-blank
++    la k0, cheat_table
++    lw k1, 4(k0)
++    beqz k1, cheats_done
++    nop
++    la k1, cheat_regs
++    sd t0, 0(k1)
++    sd t1, 8(k1)
++    sd t2, 16(k1)
++    lw t0, 4(k0)
++    la t2, wram
++cheat_loop:
++    lw t1, 8(k0) // Offset into the 128KB of WRAM, checked by the menu
++    lw k1, 12(k0)
++    addu t1, t1, t2
++    sb k1, 0(t1)
++    addi t0, t0, -1
++    bnez t0, cheat_loop
++    addi k0, k0, 8
++    la k1, cheat_regs
++    ld t0, 0(k1)
++    ld t1, 8(k1)
++    ld t2, 16(k1)
++cheats_done:
++
+     // Ignore V-blanks to match the frames being skipped
+     la k1, skipped_set
+     lbu k0, (k1)
+--- a/src/memory.S	2026-12-23 13:20:06.758516461 -0500
++++ b/src/memory.S	2026-12-23 16:55:50.720605940 -0500
+@@ -27,6 +27,7 @@
+ 
+ .globl memory_init
+ .globl tlbl_exception
++.globl wram
+ .globl tlbs_exception
+ .globl tlbm_exception
+ 

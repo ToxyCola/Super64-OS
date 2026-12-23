@@ -7,3 +7,6 @@
 metadata/** eol=lf
 
 src/libs/** linguist-vendored
+
+# Patches and scripts
+tools/s64/** text eol=lf

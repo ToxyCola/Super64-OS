@@ -204,6 +204,7 @@ static view_t menu_views[] = {
     { MENU_MODE_HOME, view_home_init, view_home_display },
     { MENU_MODE_PREMENU, view_premenu_init, view_premenu_display },
     { MENU_MODE_SAVES, view_saves_init, view_saves_display },
+    { MENU_MODE_CHEATS, view_cheats_init, view_cheats_display },
     { MENU_MODE_LIBRARY, view_library_init, view_library_display },
     { MENU_MODE_BROWSER, view_browser_init, view_browser_display },
     { MENU_MODE_FILE_INFO, view_file_info_init, view_file_info_display },

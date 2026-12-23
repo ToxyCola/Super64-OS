@@ -1,4 +1,4 @@
-SUPER 64 MENU 0.3.2
+SUPER 64 MENU 0.4.0
 For the Super 64 / ED64 Plus N64 cartridge
 
 BEFORE YOU START
@@ -48,6 +48,12 @@ becomes the spinning 3D cartridge.
 CONTROLS
 D-pad or stick: move and change tab     C up/down: skip 10
 A: choose   B: back   START: menu   R: options
+
+CHEATS
+Get them with Super64 Manager: Get cheats. In the menu, press L on a game's page.
+A: on or off    START: start with cheats    Z: start without    R: all off
+Pressing A on the game's page always plays without cheats.
+N64 cheats need an Expansion Pak. If a game crashes, switch some off.
 
 GAME BOY CONTROLS
 Select: Z    Start: START    C-down: keep save    C-up (hold): go back to it

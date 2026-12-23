@@ -29,6 +29,7 @@ typedef enum {
     MENU_MODE_PREMENU,
     MENU_MODE_LIBRARY,
     MENU_MODE_SAVES,
+    MENU_MODE_CHEATS,
     MENU_MODE_BROWSER,
     MENU_MODE_FILE_INFO,
     MENU_MODE_SYSTEM_INFO,
@@ -120,6 +121,7 @@ typedef struct {
         bool options;
         bool settings;
         bool lz_context;
+        bool l_context;     /**< lz_context, and it was L */
     } actions;
 
     struct {

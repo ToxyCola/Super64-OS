@@ -1,0 +1,97 @@
+--- a/src/frame.asm	2026-12-23 13:20:04.808419792 -0500
++++ b/src/frame.asm	2026-12-23 16:55:51.600584930 -0500
+@@ -62,6 +62,37 @@
+   jr ra
+   nop
+ 
++// Super64: write every cheat to work RAM or cartridge RAM, once per frame
++scope ApplyCheats: {
++  la t0, cheat_table
++  lw t1, 4 (t0)
++  beqz t1, done
++  nop
++loop:
++  lw t2, 8 (t0)
++  lw t3, 12 (t0)
++  sltiu t4, t2, 0x2000
++  bnez t4, work_ram
++  srl t4, t2, 8
++  sll t4, 2
++  lw t4, cpu_write_map (t4)
++// Negative means a handler, not memory
++  bltz t4, next
++  addu t4, t2
++  j next
++  sb t3, 0 (t4)
++work_ram:
++  andi t2, 0x7ff
++  sb t3, nes_ram (t2)
++next:
++  addiu t1, -1
++  bnez t1, loop
++  addiu t0, 8
++done:
++  jr ra
++  nop
++}
++
+ // Run from an RSP interrupt
+ ScheduleFinishFrame:
+ if !{defined PROFILE_RDP} {
+@@ -145,6 +176,9 @@
+   jal Menu.Display
+   nop
+ 
++  jal ApplyCheats
++  nop
++
+   jal StartFrame
+   nop
+ 
+--- a/src/mem.asm	2026-12-23 13:20:04.809219333 -0500
++++ b/src/mem.asm	2026-12-23 16:55:51.596504086 -0500
+@@ -126,7 +126,14 @@
+ constant num_alists(16)
+ 
+ constant alist_buffer(conv_dst_sp_buffer1 + conv_dst_sp_size * num_conv_buffers)
+-constant three_end(alist_buffer + alist_entry_size * num_alists)
++constant alist_end(alist_buffer + alist_entry_size * num_alists)
++
++// Super64: cheats left on the cart by the menu, just below the game ROM.
++// Layout: "S64C", count, then count pairs of (NES address, value)
++constant cheat_table_size(0x800)
++constant cheat_table_cart_addr(0x101F'F000)
++constant cheat_table((alist_end + 0xffff) & 0xffff'0000 | 0x8000'0000)
++constant three_end((cheat_table & 0x1fff'ffff | 0x8000'0000) + cheat_table_size)
+ 
+ if three_end > 0xa040'0000 {
+ error "out of space in 3rd MB"
+--- a/src/rom.asm	2026-12-23 13:20:04.809219333 -0500
++++ b/src/rom.asm	2026-12-23 16:55:51.600899712 -0500
+@@ -371,6 +371,26 @@
+   jal PI.ReadSync
+   nop
+ 
++// Super64: load the cheats, or none if the menu left no table
++  la t2, cheat_table
++  lli t1, cheat_table_size / DCACHE_LINE
++-;cache data_hit_invalidate, 0(t2)
++  addi t1, -1
++  bnez t1,-
++  addi t2, DCACHE_LINE
++  la a0, cheat_table_cart_addr
++  la a1, cheat_table
++  lli a2, cheat_table_size
++  jal PI.ReadSync
++  nop
++  la t2, cheat_table
++  lw t0, 0(t2)
++  la t1, 0x5336'3443
++  beq t0, t1,+
++  nop
++  sw r0, 4(t2)
+++
++
+ // Load persistent memory
+   ls_gp(lbu t0, flags6)
+   andi t0, 0b10 // persistent memory present

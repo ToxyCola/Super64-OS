@@ -11,6 +11,7 @@
 #include <rdk.h>
 #include <miniz.h>
 #include "cart_load.h"
+#include "cheat_list.h"
 #include "flashcart/flashcart_utils.h"
 #include "ini_parser.h"
 #include "path.h"
@@ -121,6 +122,7 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return "Error occurred during 64DD disk loading";
         case CART_LOAD_ERR_EMU_NOT_FOUND: return "The emulator is missing.\nCopy the menu folder from the download\nto the SD card.";
         case CART_LOAD_ERR_EMU_LOAD_FAIL: return "Error occurred during emulator ROM loading";
+        case CART_LOAD_ERR_EMU_CHEATS_FAIL: return "The cheats could not be put on the cart";
         case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "Error occurred during emulated ROM loading";
         case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "Couldn't create saves subdirectory";
         case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "Mandatory Expansion Pak accessory was not found";
@@ -314,7 +316,7 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
  * @param progress Progress callback function.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
+cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, bool cheats, flashcart_progress_callback_t progress) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
 
     flashcart_save_type_t save_type = FLASHCART_SAVE_TYPE_NONE;
@@ -437,6 +439,19 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
     if (menu->flashcart_err != FLASHCART_OK) {
         path_free(path);
         return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
+    }
+
+    static const int8_t cheat_systems[] = {
+        [CART_LOAD_EMU_TYPE_NES] = CHEAT_NES + 1, [CART_LOAD_EMU_TYPE_SNES] = CHEAT_SNES + 1,
+        [CART_LOAD_EMU_TYPE_GAMEBOY] = CHEAT_GB + 1, [CART_LOAD_EMU_TYPE_GAMEBOY_COLOR] = CHEAT_GB + 1,
+        [CART_LOAD_EMU_TYPE_DEV] = 0,
+    };
+    if (cheat_systems[emu_type] && emulated_rom_offset == 0x200000) {
+        uint32_t size = file_get_size(path_get(path)) - emulated_file_offset;
+        if (!cheat_list_apply(cheat_systems[emu_type] - 1, emulated_rom_offset, size, cheats)) {
+            path_free(path);
+            return CART_LOAD_ERR_EMU_CHEATS_FAIL;
+        }
     }
 
     path_ext_replace(path, "sav");

@@ -40,6 +40,7 @@ typedef enum {
     CART_LOAD_ERR_EMU_LOAD_FAIL,
     /** @brief Failed to load the emulator ROM. */
     CART_LOAD_ERR_EMU_ROM_LOAD_FAIL,
+    CART_LOAD_ERR_EMU_CHEATS_FAIL,
     /** @brief Failed to create the save sub-directory. */
     CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL,
     /** @brief There was not enough system memory available (expected an Expansion PAK). */
@@ -124,6 +125,6 @@ cart_load_err_t cart_load_64dd_ipl_and_disks(menu_t *menu, flashcart_progress_ca
  * @param progress Callback function for progress updates.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_emulator(menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress);
+cart_load_err_t cart_load_emulator(menu_t *menu, cart_load_emu_type_t emu_type, bool cheats, flashcart_progress_callback_t progress);
 
 #endif /* CART_LOAD_H__ */

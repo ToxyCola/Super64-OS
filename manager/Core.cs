@@ -203,7 +203,7 @@ namespace Super64Manager
                 try
                 {
                     var request = (HttpWebRequest)WebRequest.Create(url);
-                    request.UserAgent = "Super64Manager/1.2.1";
+                    request.UserAgent = "Super64Manager/1.3.0";
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 30000;
                     using (var response = request.GetResponse())
@@ -639,6 +639,7 @@ namespace Super64Manager
         public long Size;
         public string Serial;
         public bool HasBox, HasCart, HasSave;
+        public int Cheats;
         public string Name { get { return global::System.IO.Path.GetFileNameWithoutExtension(Path); } }
     }
 
@@ -733,6 +734,7 @@ namespace Super64Manager
             g.HasBox = File.Exists(ArtPath(path, ArtKind.Box));
             g.HasCart = File.Exists(ArtPath(path, ArtKind.Cart));
             g.HasSave = File.Exists(SavePath(path));
+            g.Cheats = CheatFile.Count(path);
             return g;
         }
 
@@ -796,7 +798,7 @@ namespace Super64Manager
 
         public class AddResult { public int Added, Skipped, Failed; public List<string> Paths = new List<string>(); }
 
-        public AddResult Add(IList<string> files, bool officialNames, bool withArt, Job job)
+        public AddResult Add(IList<string> files, bool officialNames, bool withArt, bool withCheats, Job job)
         {
             var result = new AddResult();
             for (int i = 0; i < files.Count; i++)
@@ -825,6 +827,12 @@ namespace Super64Manager
                         {
                             job.Report("Finding art for " + Path.GetFileNameWithoutExtension(target), at + step * 0.7);
                             FetchArt(target, rom.System, rom.Crc, rom.Serial, rom.Data, false, job);
+                        }
+                        if (withCheats && !File.Exists(CheatFile.PathFor(target)))
+                        {
+                            job.Report("Finding cheats for " + Path.GetFileNameWithoutExtension(target), at + step * 0.9);
+                            try { Cheats.Fetch(Describe(target), job); }
+                            catch (WebException e) { job.Problems.Add(Path.GetFileNameWithoutExtension(target) + ": no cheats, no connection (" + e.Message + ")"); }
                         }
                     }
                     if (found == 0)
@@ -895,12 +903,13 @@ namespace Super64Manager
             return added;
         }
 
-        /// <summary>Deletes games and their art. Saves are kept.</summary>
+        /// <summary>Deletes games, their art and their cheats. Saves are kept.</summary>
         public void Remove(IEnumerable<CardGame> games)
         {
             foreach (var g in games)
             {
                 File.Delete(g.Path);
+                File.Delete(CheatFile.PathFor(g.Path));
                 foreach (ArtKind kind in new[] { ArtKind.Box, ArtKind.Cart })
                     if (File.Exists(ArtPath(g.Path, kind))) File.Delete(ArtPath(g.Path, kind));
             }
@@ -933,6 +942,7 @@ namespace Super64Manager
                 int i = 0;
                 foreach (var entry in zip.Entries)
                 {
+                    if (entry.Name == "") continue;  // a folder
                     job.Report("Installing " + entry.Name, (double)i++ / zip.Entries.Count);
                     using (var s = entry.Open())
                     using (var m = new MemoryStream()) { s.CopyTo(m); WriteSafely(At(entry.FullName.Split('/')), m.ToArray()); }
