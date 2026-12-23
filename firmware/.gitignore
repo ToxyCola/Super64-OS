@@ -25,3 +25,4 @@
 
 # Ignore macOS filesystem cruft
 .DS_Store
+!/tools/s64
