@@ -10,6 +10,7 @@
 
 #include <rdk.h>
 
+#include "disk_cache.h"
 #include "actions.h"
 #include "boot/boot.h"
 #include "flashcart/flashcart.h"
@@ -293,6 +294,8 @@ void menu_run (boot_params_t *boot_params) {
                     continue;
                 }
                 menu->mode = menu->next_mode;
+                /* Loading a game switched this off. Not starting it after all brings it back. */
+                if (menu->mode != MENU_MODE_BOOT) disk_cache_set(true);
 
                 view_t *next_view = menu_get_view(menu->next_mode);
                 if (next_view && next_view->init) {

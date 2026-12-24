@@ -113,7 +113,7 @@ static void read_cht (void) {
 
     /* These carts copy from the card to their own memory far quicker than to the console's. */
     uint32_t file_size = f_size(&file);
-    bool on_cart = file_size > READ_SIZE && file_size < MiB(16)
+    bool on_cart = file_size > READ_SIZE && file_size < MiB(4)
         && flashcart_load_file(path_get(cht_path), SCRATCH_OFFSET, 0) == FLASHCART_OK;
 
     char *buffer = memalign(16, READ_SIZE), *line = malloc(MAX_LINE + 1);

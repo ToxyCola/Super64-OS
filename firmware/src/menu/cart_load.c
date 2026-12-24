@@ -12,6 +12,7 @@
 #include <miniz.h>
 #include "cart_load.h"
 #include "cheat_list.h"
+#include "disk_cache.h"
 #include "flashcart/flashcart_utils.h"
 #include "ini_parser.h"
 #include "path.h"
@@ -159,6 +160,7 @@ static bool swap_words_in_cart (int64_t size, flashcart_progress_callback_t prog
 }
 
 cart_load_err_t cart_load_n64_rom(menu_t *menu, flashcart_progress_callback_t progress) {
+    disk_cache_set(false);  /* the game may need its memory */
     bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
     /* The menu itself runs from the memory the game is about to overwrite. */
     sound_suspend_for_rom_load();
@@ -180,6 +182,7 @@ cart_load_err_t cart_load_n64_save(
     flashcart_progress_callback_t save_progress,
     path_t *save_identity_path
 ) {
+    disk_cache_set(false);  /* the game may need its memory */
     path_t *path = path_clone(menu->load.rom_path);
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
     if (save_identity_path) {
@@ -243,6 +246,7 @@ cart_load_err_t cart_load_n64_rom_and_save (
  * @return cart_load_err_t Error code.
  */
 cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_callback_t progress) {
+    disk_cache_set(false);  /* the game may need its memory */
     if (!flashcart_has_feature(FLASHCART_FEATURE_64DD)) {
         return CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED;
     }
@@ -317,6 +321,7 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
  * @return cart_load_err_t Error code.
  */
 cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, bool cheats, flashcart_progress_callback_t progress) {
+    disk_cache_set(false);  /* the game may need its memory */
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
 
     flashcart_save_type_t save_type = FLASHCART_SAVE_TYPE_NONE;

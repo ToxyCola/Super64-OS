@@ -1,4 +1,4 @@
-SUPER 64 MENU 1.0.0
+SUPER 64 MENU 1.0.1
 For the Super 64 / ED64 Plus N64 cartridge
 
 BEFORE YOU START

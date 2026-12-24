@@ -13,7 +13,7 @@ It has two parts:
 |---|---|
 | ![Start menu](docs/images/start-menu.png) | ![Game list](docs/images/game-list.png) |
 
-> **Status:** version 1.0.0, tested in an emulated cart only. It has not been confirmed on a real Super 64 or ED64 Plus yet, so back up your SD card first.
+> **Status:** version 1.0.1, tested in an emulated cart only. It has not been confirmed on a real Super 64 or ED64 Plus yet, so back up your SD card first.
 > The menu is just a file on the card. Nothing is written to the cart itself, and putting the old file back undoes everything.
 
 ## Contents
@@ -112,10 +112,10 @@ Opens after the startup animation. Press any button to skip the animation.
 
 How it works:
 
-- The first visit after turning on looks through the card. Results are remembered, so later scans are quicker.
+- The first visit after turning on looks through the card. Results are remembered: after the first time only new or changed games are opened, so later scans are much quicker. If you switch off during a long first scan, it carries on from about where it was.
 - Files are checked, not just their names. A broken `.nes` or `.gb` file is left out, and so is any copy of this menu.
 - ROM hacks normally show under **N64**, because they keep the original game's ID.
-- The lists hold up to 6,000 games, or 1,200 without an Expansion Pak. The rest are still under Files.
+- The lists hold up to 6,000 games, or 4,000 without an Expansion Pak. The rest are still under Files.
 - Games inside zips only show under **Files**. Extract them there, or let the manager unpack them.
 
 If the game has art, its box and a **spinning 3D cartridge** appear beside the list.
@@ -496,7 +496,7 @@ Run `manager/build.sh`. It needs Mono's `mcs`; on Windows, `csc` takes the same 
 |---|---|
 | Cart and save driver | `firmware/src/flashcart/ed64/ed64_vseries*.c` |
 | Start menu, Saves screen | `firmware/src/menu/views/premenu.c`, `saves.c` |
-| Game scanning and sorting | `firmware/src/menu/library.c` |
+| Game scanning and sorting | `firmware/src/menu/library.c`, `disk_cache.c` |
 | 3D cartridges | `firmware/src/menu/ui_components/cart3d.c` |
 | Look and startup animation | `firmware/src/menu/ui_components/ipl.c` |
 | Cheats | `firmware/src/menu/cheat_codes.c`, `cheat_list.c`, `views/cheats.c` |

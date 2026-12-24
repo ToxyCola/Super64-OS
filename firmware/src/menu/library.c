@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include <fatfs/ff.h>
+#include <fatfs/diskio.h>
 #include <rdk.h>
 
 #include "cart_load.h"
@@ -26,13 +27,15 @@
 #define MAX_DEPTH           (8)
 #define MAX_PATH            (512)
 #define MAX_GAMES           (6000)
-#define MAX_GAMES_4MB       (1200)
+#define SAVE_EVERY          (500)
+#define MAX_GAMES_4MB       (4000)
 #define PROGRESS_MS         (120)
 
 typedef struct {
     char *path;
     uint32_t size;
     uint8_t type;
+    bool fresh;     /* not in the saved list yet */
 } game_t;
 
 typedef struct {
@@ -45,7 +48,11 @@ static library_save_t *saves;
 static int save_count, save_capacity;
 static entry_t *lists[LIBRARY_COUNT];
 static int list_counts[LIBRARY_COUNT];
-static bool scanned, truncated, changed;
+static bool scanned, truncated;
+static char cache_path[64];
+static int unsaved;     /* new games since the list was last saved */
+static int listed;      /* games in the saved list, up to date or not */
+static int save_from;
 static library_progress_t *on_progress;
 static uint32_t last_progress;
 
@@ -112,7 +119,46 @@ library_type_t library_classify_n64 (const uint8_t *raw) {
     return LIBRARY_N64;
 }
 
-static bool read_header (const char *path, uint8_t *header, size_t length) {
+/**
+ * Reads the first sector of the file f_readdir() just returned, using its folder entry.
+ * Opening it by name would search the folder from the start again, for every single file.
+ */
+static bool read_first_sector (const DIR *dir, uint32_t size, uint8_t *sector) {
+    const FATFS *fs = dir->obj.fs;
+    if (fs->fs_type == FS_EXFAT) {
+        /* The entry f_readdir() returned is still in FatFs's own buffer. */
+        const uint8_t *e = fs->dirbuf;
+        uint32_t entry_size = e[56] | (e[57] << 8) | (e[58] << 16) | ((uint32_t) e[59] << 24);
+        uint32_t cluster = e[52] | (e[53] << 8) | (e[54] << 16) | ((uint32_t) e[55] << 24);
+        if (e[0] != 0x85 || (e[4] & AM_DIR) || entry_size != size || cluster < 2 || cluster >= fs->n_fatent) return false;
+        return disk_read(fs->pdrv, sector, fs->database + (LBA_t) fs->csize * (cluster - 2), 1) == RES_OK;
+    }
+    if (!dir->sect || dir->dptr < 32) return false;
+
+    /* The folder has moved on to the next entry; the one wanted is just before it. */
+    uint32_t offset = dir->dptr - 32;
+    LBA_t entry_sector = dir->sect;
+    if (dir->dptr % FF_MAX_SS == 0) {
+        if ((dir->dptr / FF_MAX_SS) % fs->csize == 0) return false;     /* in another cluster */
+        entry_sector--;
+    }
+    if (disk_read(fs->pdrv, sector, entry_sector, 1) != RES_OK) return false;
+    const uint8_t *e = sector + offset % FF_MAX_SS;
+    uint32_t entry_size = e[28] | (e[29] << 8) | (e[30] << 16) | ((uint32_t) e[31] << 24);
+    uint32_t cluster = e[26] | (e[27] << 8);
+    if (fs->fs_type == FS_FAT32) cluster |= (e[20] << 16) | ((uint32_t) (e[21] & 0x0F) << 24);
+    if (e[0] == 0xE5 || (e[11] & (AM_DIR | 0x08)) || entry_size != size || cluster < 2 || cluster >= fs->n_fatent) return false;
+
+    return disk_read(fs->pdrv, sector, fs->database + (LBA_t) fs->csize * (cluster - 2), 1) == RES_OK;
+}
+
+/** The start of a file, from its folder entry if possible. */
+static bool read_header (const DIR *dir, const char *path, uint32_t size, uint8_t *header, size_t length) {
+    static uint8_t sector[FF_MAX_SS] __attribute__((aligned(16)));
+    if (size >= length && read_first_sector(dir, size, sector)) {
+        memcpy(header, sector, length);
+        return true;
+    }
     FIL file;
     UINT read = 0;
     if (f_open(&file, path, FA_READ) != FR_OK) return false;
@@ -121,7 +167,7 @@ static bool read_header (const char *path, uint8_t *header, size_t length) {
     return ok;
 }
 
-static library_type_t classify (const char *path, uint32_t size) {
+static library_type_t classify (const DIR *dir, const char *path, uint32_t size) {
     static const char *n64[] = { "z64", "n64", "v64", "rom", "bin", NULL };
     static const char *nes[] = { "nes", NULL };
     static const char *snes[] = { "sfc", "smc", NULL };
@@ -134,18 +180,18 @@ static library_type_t classify (const char *path, uint32_t size) {
         return (size >= KiB(32) && (extra == 0 || extra == 512)) ? LIBRARY_SNES : LIBRARY_UNKNOWN;
     }
     if (file_has_extensions((char *) path, nes)) {
-        return (read_header(path, header, 16) && memcmp(header, "NES\x1A", 4) == 0) ? LIBRARY_NES : LIBRARY_UNKNOWN;
+        return (read_header(dir, path, size, header, 16) && memcmp(header, "NES\x1A", 4) == 0) ? LIBRARY_NES : LIBRARY_UNKNOWN;
     }
     if (file_has_extensions((char *) path, gb)) {
         /* The console itself refuses cartridges whose header checksum is wrong. */
         uint8_t first[0x150] __attribute__((aligned(16)));
-        if (size < KiB(16) || !read_header(path, first, sizeof(first))) return LIBRARY_UNKNOWN;
+        if (size < KiB(16) || !read_header(dir, path, size, first, sizeof(first))) return LIBRARY_UNKNOWN;
         uint8_t sum = 0;
         for (int i = 0x134; i < 0x14D; i++) sum = sum - first[i] - 1;
         return sum == first[0x14D] ? LIBRARY_GB : LIBRARY_UNKNOWN;
     }
     if (file_has_extensions((char *) path, n64) && size >= KiB(8)) {
-        return read_header(path, header, sizeof(header)) ? library_classify_n64(header) : LIBRARY_UNKNOWN;
+        return read_header(dir, path, size, header, sizeof(header)) ? library_classify_n64(header) : LIBRARY_UNKNOWN;
     }
     return LIBRARY_UNKNOWN;
 }
@@ -212,6 +258,28 @@ static bool skip_folder (const char *name, int depth) {
     return false;
 }
 
+/** Writes the list: all of it, or only adds the new games to the end of what is there. */
+static void cache_save (bool whole) {
+    if (listed == 0) whole = true;
+    FILE *f = fopen(cache_path, whole ? "w" : "a");
+    if (!f) return;
+    setvbuf(f, NULL, _IOFBF, KiB(16));      /* a few long writes are much quicker than many short ones */
+    if (whole) {
+        fprintf(f, "%s\n", CACHE_VERSION);
+        listed = 0;
+    }
+    for (int i = whole ? 0 : save_from; i < games.count; i++) {
+        game_t *game = &games.items[i];
+        if (!whole && !game->fresh) continue;
+        fprintf(f, "%u %lu %s\n", game->type, (unsigned long) game->size, game->path);
+        game->fresh = false;
+        listed++;
+    }
+    fclose(f);
+    save_from = games.count;
+    unsaved = 0;
+}
+
 static void walk (char *path, int depth) {
     bool saves_only = strcasecmp(file_basename(path), SAVE_DIRECTORY_NAME) == 0 && depth > 0;
     DIR dir;
@@ -235,14 +303,17 @@ static void walk (char *path, int depth) {
         } else {
             game_t key = { .path = path };
             game_t *known = cache.count ? bsearch(&key, cache.items, cache.count, sizeof(game_t), compare_path) : NULL;
-            uint8_t type;
-            if (known && known->size == (uint32_t) info->fsize) {
-                type = known->type;
-            } else {
-                type = classify(path, info->fsize);
-                changed = true;
+            bool fresh = !(known && known->size == (uint32_t) info->fsize);
+            uint8_t type = fresh ? LIBRARY_UNKNOWN : known->type;
+            /* Once there is no room for more, there is no point in looking either. */
+            if (fresh && !truncated) type = classify(&dir, path, info->fsize);
+            if (!list_add(&games, path, info->fsize, type)) {
+                truncated = true;
+            } else if (fresh) {
+                games.items[games.count - 1].fresh = true;
+                /* Switching off during a long first scan then only loses the last few. */
+                if (++unsaved >= SAVE_EVERY) cache_save(false);
             }
-            if (!list_add(&games, path, info->fsize, type)) truncated = true;
         }
         path[length] = 0;
 
@@ -276,16 +347,6 @@ static void cache_load (const char *path) {
     if (cache.count) qsort(cache.items, cache.count, sizeof(game_t), compare_path);
 }
 
-static void cache_save (const char *path) {
-    FILE *f = fopen(path, "w");
-    if (!f) return;
-    fprintf(f, "%s\n", CACHE_VERSION);
-    for (int i = 0; i < games.count; i++) {
-        fprintf(f, "%u %lu %s\n", games.items[i].type, (unsigned long) games.items[i].size, games.items[i].path);
-    }
-    fclose(f);
-}
-
 static void build_lists (void) {
     for (int i = 0; i < games.count; i++) {
         if (games.items[i].type < LIBRARY_COUNT) list_counts[games.items[i].type]++;
@@ -314,13 +375,16 @@ void library_scan (const char *storage_prefix, library_progress_t *progress) {
     on_progress = progress;
     if (on_progress) on_progress(0);
 
-    char cache_path[64], path[MAX_PATH] = "";
+    char path[MAX_PATH] = "";
     snprintf(cache_path, sizeof(cache_path), "%s%s", storage_prefix, CACHE_FILE);
 
     cache_load(cache_path);
+    listed = cache.count;
     walk(path, 0);
-    if (!truncated && (changed || cache.count != games.count)) {
-        cache_save(cache_path);
+    if (listed + unsaved != games.count) {
+        cache_save(true);       /* some games are gone or were replaced */
+    } else if (unsaved) {
+        cache_save(false);
     }
     list_free(&cache);
     merge_saves();
