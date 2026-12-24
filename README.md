@@ -13,7 +13,7 @@ It has two parts:
 |---|---|
 | ![Start menu](docs/images/start-menu.png) | ![Game list](docs/images/game-list.png) |
 
-> **Status:** version 0.5.0, tested in an emulated cart only. It has not been confirmed on a real Super 64 or ED64 Plus yet, so back up your SD card first.
+> **Status:** version 1.0.0, tested in an emulated cart only. It has not been confirmed on a real Super 64 or ED64 Plus yet, so back up your SD card first.
 > The menu is just a file on the card. Nothing is written to the cart itself, and putting the old file back undoes everything.
 
 ## Contents
