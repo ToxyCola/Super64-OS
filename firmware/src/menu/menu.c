@@ -123,6 +123,7 @@ static void menu_init (boot_params_t *boot_params) {
     directory_create(path_get(path));
 
     path_push(path, BACKGROUND_CACHE_FILE);
+    ui_set_night(menu->settings.dark_mode);
     ui_components_background_init(path_get(path));
     path_pop(path);
     path_pop(path);

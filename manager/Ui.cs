@@ -13,7 +13,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Super64 Manager")]
 [assembly: AssemblyProduct("Super64 Manager")]
 [assembly: AssemblyDescription("Game manager for the Super 64 menu")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
 
 namespace Super64Manager
 {
@@ -475,7 +475,7 @@ namespace Super64Manager
                 long free = target.FreeSpace;
                 space.Text = string.Format("{0} game{1}{2}", games.Count, games.Count == 1 ? "" : "s", free == long.MaxValue ? "" : "   " + SizeText(free) + " free");
                 status.Text = finalStatus ?? (version == null || version == "other" ? "The Super 64 menu is not on this card yet. Use Install menu."
-                    : string.CompareOrdinal(version, "0.4.0") < 0 ? "This card has menu " + version + ". Use Install menu to update it to 0.4.0."
+                    : string.CompareOrdinal(version, "0.5.0") < 0 ? "This card has menu " + version + ". Use Install menu to update it to 0.5.0."
                     : "Menu " + version + " is on this card.");
             });
         }
@@ -706,7 +706,7 @@ namespace Super64Manager
             string version = card.FirmwareVersion();
             string text = version == "other"
                 ? "Install the Super 64 menu on " + card.Root + "?\n\nThe menu that is there now will be kept as ED64P\\OS64P-old.v64. To go back, delete OS64P.v64 and rename that file."
-                : "Install Super 64 menu 0.4.0 and the NES, SNES and Game Boy emulators on " + card.Root + "?\n\nGames and saves are not touched.";
+                : "Install Super 64 menu 0.5.0 and the NES, SNES and Game Boy emulators on " + card.Root + "?\n\nGames and saves are not touched.";
             if (MessageBox.Show(this, text, Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             var target = card;
             Run("Installing...", job => target.InstallFirmware(job), job => ReloadCard(job.Cancelled ? "Stopped." : null));

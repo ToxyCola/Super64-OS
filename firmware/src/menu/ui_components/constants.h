@@ -9,6 +9,8 @@
 #ifndef COMPONENTS_CONSTANTS_H__
 #define COMPONENTS_CONSTANTS_H__
 
+#include <stdbool.h>
+
 /**
  * @def TAB_HEIGHT
  * @brief Height of the tabs in the main menu (pixels).
@@ -284,39 +286,45 @@
  */
 #define FILE_LIST_HIGHLIGHT_X           (VISIBLE_AREA_X0)
 
+/** @brief Dark mode is on. Set it with ui_set_night(). */
+extern bool ui_night;
+
+/** @brief Every colour has a normal and a dark mode version. */
+#define UI_COLOR(day, night)            (ui_night ? (night) : (day))
+
 /**
  * @def BACKGROUND_EMPTY_COLOR
  * @brief Color used when no background image is present (RGBA8888).
  */
-#define BACKGROUND_EMPTY_COLOR          RGBA32(0xF4, 0xF5, 0xF7, 0xFF)
+#define BACKGROUND_EMPTY_COLOR          UI_COLOR(RGBA32(0xF4, 0xF5, 0xF7, 0xFF), RGBA32(0x1A, 0x0E, 0x34, 0xFF))
 /**
  * @def BACKGROUND_OVERLAY_COLOR
  * @brief Overlay color for the background (RGBA8888, semi-transparent).
  */
-#define BACKGROUND_OVERLAY_COLOR        RGBA32(0xF4, 0xF5, 0xF7, 0xC8)
+#define BACKGROUND_OVERLAY_COLOR        UI_COLOR(RGBA32(0xF4, 0xF5, 0xF7, 0xC8), RGBA32(0x1A, 0x0E, 0x34, 0xB4))
 
 /**
  * @def BORDER_COLOR
  * @brief Color of UI borders (RGBA8888).
  */
-#define BORDER_COLOR                    RGBA32(0xC4, 0xC9, 0xD2, 0xFF)
+#define BORDER_COLOR                    UI_COLOR(RGBA32(0xC4, 0xC9, 0xD2, 0xFF), RGBA32(0x8A, 0x6C, 0xB4, 0xFF))
 
 /**
  * @def PROGRESSBAR_BG_COLOR
  * @brief Background color of the progress bar (RGBA8888).
  */
-#define PROGRESSBAR_BG_COLOR            RGBA32(0xD8, 0xDC, 0xE2, 0xFF)
+#define PROGRESSBAR_BG_COLOR            UI_COLOR(RGBA32(0xD8, 0xDC, 0xE2, 0xFF), RGBA32(0x46, 0x30, 0x6A, 0xFF))
 /**
  * @def PROGRESSBAR_DONE_COLOR
  * @brief Color of the completed portion of the progress bar (RGBA8888).
  */
-#define PROGRESSBAR_DONE_COLOR          RGBA32(0x12, 0x96, 0x4C, 0xFF)
+#define PROGRESSBAR_DONE_COLOR          UI_COLOR(RGBA32(0x12, 0x96, 0x4C, 0xFF), RGBA32(0xF6, 0x94, 0x3C, 0xFF))
 
 /**
  * @def SCROLLBAR_BG_COLOR
  * @brief Background color of the scrollbar (RGBA8888).
  */
-#define SCROLLBAR_BG_COLOR              RGBA32(0xE2, 0xE5, 0xEA, 0xFF)
+#define SCROLLBAR_BG_COLOR              UI_COLOR(RGBA32(0xE2, 0xE5, 0xEA, 0xFF), RGBA32(0x46, 0x30, 0x6A, 0xFF))
 /**
  * @def SCROLLBAR_INACTIVE_COLOR
  * @brief Inactive color of the scrollbar (RGBA8888).
@@ -326,56 +334,56 @@
  * @def SCROLLBAR_POSITION_COLOR
  * @brief Color of the scrollbar position indicator (RGBA8888).
  */
-#define SCROLLBAR_POSITION_COLOR        RGBA32(0xA4, 0xAC, 0xB8, 0xFF)
+#define SCROLLBAR_POSITION_COLOR        UI_COLOR(RGBA32(0xA4, 0xAC, 0xB8, 0xFF), RGBA32(0xB4, 0x9C, 0xDC, 0xFF))
 
 /**
  * @def DIALOG_BG_COLOR
  * @brief Background color for dialog boxes (RGBA8888).
  */
-#define DIALOG_BG_COLOR                 RGBA32(0xFF, 0xFF, 0xFF, 0xFF)
+#define DIALOG_BG_COLOR                 UI_COLOR(RGBA32(0xFF, 0xFF, 0xFF, 0xFF), RGBA32(0x2A, 0x1A, 0x4A, 0xFF))
 
 /**
  * @def BOXART_LOADING_COLOR
  * @brief Color used while boxart is loading (RGBA8888).
  */
-#define BOXART_LOADING_COLOR            RGBA32(0xE2, 0xE5, 0xEA, 0xFF)
+#define BOXART_LOADING_COLOR            UI_COLOR(RGBA32(0xE2, 0xE5, 0xEA, 0xFF), RGBA32(0x46, 0x30, 0x6A, 0xFF))
 
 /**
  * @def FILE_LIST_HIGHLIGHT_COLOR
  * @brief Highlight color for file list entries (RGBA8888).
  */
-#define FILE_LIST_HIGHLIGHT_COLOR       RGBA32(0xCF, 0xEB, 0xD9, 0xFF)
+#define FILE_LIST_HIGHLIGHT_COLOR       UI_COLOR(RGBA32(0xCF, 0xEB, 0xD9, 0xFF), RGBA32(0x64, 0x3E, 0x96, 0xFF))
 
 /**
  * @def CONTEXT_MENU_HIGHLIGHT_COLOR
  * @brief Highlight color for context menu entries (RGBA8888).
  */
-#define CONTEXT_MENU_HIGHLIGHT_COLOR    RGBA32(0xCF, 0xEB, 0xD9, 0xFF)
+#define CONTEXT_MENU_HIGHLIGHT_COLOR    UI_COLOR(RGBA32(0xCF, 0xEB, 0xD9, 0xFF), RGBA32(0x64, 0x3E, 0x96, 0xFF))
 
 /**
  * @def TAB_INACTIVE_BORDER_COLOR
  * @brief Border color for inactive tabs (RGBA8888).
  */
-#define TAB_INACTIVE_BORDER_COLOR       RGBA32(0xE2, 0xE5, 0xEA, 0xFF)
+#define TAB_INACTIVE_BORDER_COLOR       UI_COLOR(RGBA32(0xE2, 0xE5, 0xEA, 0xFF), RGBA32(0x46, 0x30, 0x6A, 0xFF))
 /**
  * @def TAB_ACTIVE_BORDER_COLOR
  * @brief Border color for active tabs (RGBA8888).
  */
-#define TAB_ACTIVE_BORDER_COLOR         RGBA32(0x12, 0x96, 0x4C, 0xFF)
+#define TAB_ACTIVE_BORDER_COLOR         UI_COLOR(RGBA32(0x12, 0x96, 0x4C, 0xFF), RGBA32(0xF6, 0x94, 0x3C, 0xFF))
 /**
  * @def TAB_INACTIVE_BACKGROUND_COLOR
  * @brief Background color for inactive tabs (RGBA8888).
  */
-#define TAB_INACTIVE_BACKGROUND_COLOR   RGBA32(0xE8, 0xEA, 0xEE, 0xFF)
+#define TAB_INACTIVE_BACKGROUND_COLOR   UI_COLOR(RGBA32(0xE8, 0xEA, 0xEE, 0xFF), RGBA32(0x2A, 0x1A, 0x4A, 0xFF))
 /**
  * @def TAB_ACTIVE_BACKGROUND_COLOR
  * @brief Background color for active tabs (RGBA8888).
  */
-#define TAB_ACTIVE_BACKGROUND_COLOR     RGBA32(0xCF, 0xEB, 0xD9, 0xFF)
+#define TAB_ACTIVE_BACKGROUND_COLOR     UI_COLOR(RGBA32(0xCF, 0xEB, 0xD9, 0xFF), RGBA32(0x64, 0x3E, 0x96, 0xFF))
 
 /** @brief Thickness of hairlines and dialog outlines (two lines, so interlacing does not make them flicker). */
 #define RULE_THICKNESS                  (2)
 /** @brief Colour of a dialog's drop shadow. */
-#define DIALOG_SHADOW_COLOR             RGBA32(0xD0, 0xD4, 0xDB, 0xFF)
+#define DIALOG_SHADOW_COLOR             UI_COLOR(RGBA32(0xD0, 0xD4, 0xDB, 0xFF), RGBA32(0x0C, 0x06, 0x1C, 0xFF))
 
 #endif /* COMPONENTS_CONSTANTS_H__ */

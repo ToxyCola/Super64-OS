@@ -13,7 +13,7 @@
 #include "views.h"
 
 #define WATERLINE       (268.0f)
-#define REST_Y          (176.0f)
+#define REST_Y          (196.0f)   /* just touching the water */
 #define RISE_START      (0.25f)
 #define RISE_SECONDS    (1.8f)
 #define COLOUR_START    (1.3f)
@@ -42,7 +42,7 @@ static void draw (surface_t *d, float now) {
     float colour = ramp(now, COLOUR_START, COLOUR_SECONDS);
 
     rdpq_attach(d, NULL);
-    ui_components_background_draw();
+    ui_components_background_draw_open();
 
     ui_ipl_ripples_draw(DISPLAY_CENTER_X, WATERLINE, 170.0f, now, 1.0f);
     ui_ipl_emblem_draw(&(ipl_emblem_t) {

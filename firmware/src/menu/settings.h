@@ -35,6 +35,9 @@ typedef struct {
     /** @brief Anamorphic 16:9 for the menu only; games are never changed. */
     bool widescreen_enabled;
 
+    /** @brief Night sky look with light text */
+    bool dark_mode;
+
     /** @brief Show files/directories that are filtered in the browser */
     bool show_protected_entries;
 

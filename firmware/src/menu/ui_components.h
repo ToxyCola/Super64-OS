@@ -214,6 +214,9 @@ void ui_components_background_replace_image(surface_t *image);
  */
 void ui_components_background_draw(void);
 
+/** The same, with a larger moon in dark mode, for screens with room to spare. */
+void ui_components_background_draw_open(void);
+
 /**
  * @brief Return the current background image surface, or NULL if none is set.
  */

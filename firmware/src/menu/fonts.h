@@ -53,4 +53,7 @@ void fonts_set_widescreen(bool enabled);
 /** @brief Fade the wordmark. */
 void fonts_set_title_opacity(uint8_t alpha);
 
+/** Text colours for the normal or dark look, whichever is on. */
+void fonts_update_colours (void);
+
 #endif /* FONTS_H__ */

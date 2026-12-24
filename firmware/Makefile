@@ -11,7 +11,7 @@ OUTPUT_DIR = output
 # uncomment the following line to support preview API's in libDragon.
 # LIBDRAGON_PREVIEW = 2
 
-MENU_VERSION ?= "0.4.0"
+MENU_VERSION ?= "0.5.0"
 BUILD_TIMESTAMP = "$(shell TZ='UTC' date "+%Y-%m-%d %H:%M")"
 LOW_SD_SPACE_THRESHOLD_BYTES ?= 104857600
 
@@ -90,6 +90,7 @@ SRCS = \
 	menu/ui_components/context_menu.c \
 	menu/ui_components/file_info.c \
 	menu/ui_components/ipl.c \
+	menu/ui_components/sky.c \
 	menu/ui_components/file_list.c \
 	menu/ui_components/tabs.c \
 	menu/usb_comm.c \
@@ -206,7 +207,7 @@ disassembly: $(BUILD_DIR)/$(PROJECT_NAME).elf
 	@$(N64_OBJDUMP) -S $< > $(BUILD_DIR)/$(PROJECT_NAME).lst
 .PHONY: disassembly
 
-$(PROJECT_NAME).z64: N64_ROM_TITLE="Super64 Menu 0.4.0"
+$(PROJECT_NAME).z64: N64_ROM_TITLE="Super64 Menu 0.5.0"
 $(PROJECT_NAME).z64: N64_ROM_METADATA=metadata/metadata.ini
 $(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).dfs
 

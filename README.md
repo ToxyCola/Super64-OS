@@ -13,7 +13,7 @@ It has two parts:
 |---|---|
 | ![Start menu](docs/images/start-menu.png) | ![Game list](docs/images/game-list.png) |
 
-> **Status:** version 0.4.0, tested in an emulated cart only. It has not been confirmed on a real Super 64 or ED64 Plus yet, so back up your SD card first.
+> **Status:** version 0.5.0, tested in an emulated cart only. It has not been confirmed on a real Super 64 or ED64 Plus yet, so back up your SD card first.
 > The menu is just a file on the card. Nothing is written to the cart itself, and putting the old file back undoes everything.
 
 ## Contents
@@ -258,6 +258,7 @@ N64 programs that are not retail games go here, not in the N64 tab. The menu tel
 | Setting | What it does |
 |---|---|
 | **General** | |
+| Dark Mode | A night sky with stars, a moon and a late sunset, with white text. See [dark mode](#dark-mode) |
 | Widescreen Menu (16:9) | Draws the menu narrower, so it looks right on a TV that stretches the picture to 16:9. **Games are not changed** |
 | Default Directory | Where Files opens. Set it from Files: press R, then "Set current directory as default" |
 | Use Saves Folder | Keeps saves in a `saves` folder next to the games. Leave this on, because the manager expects it |
@@ -275,6 +276,12 @@ N64 programs that are not retail games go here, not in the N64 tab. The menu tel
 Press **R** in Settings to reset everything or remove a background picture.
 
 If a setting makes the picture unusable, edit `menu/config.ini` on a PC. That file also has `force_progressive_scan`, for TVs that struggle with an interlaced picture.
+
+### Dark mode
+
+![Start menu in dark mode](docs/images/dark-start.png) ![A game's page in dark mode](docs/images/dark-game.png)
+
+Open **Settings** from the start menu, choose **Dark Mode** and press **A**. It changes straight away and is remembered. A background picture of your own stays, but is darkened so the white text is readable. The crash screen always keeps the normal look.
 
 ## Files, music and patches
 
@@ -494,6 +501,7 @@ Run `manager/build.sh`. It needs Mono's `mcs`; on Windows, `csc` takes the same 
 | Look and startup animation | `firmware/src/menu/ui_components/ipl.c` |
 | Cheats | `firmware/src/menu/cheat_codes.c`, `cheat_list.c`, `views/cheats.c` |
 | N64 cheat engine | `firmware/src/boot/cheats.c` |
+| Dark mode sky | `firmware/src/menu/ui_components/sky.c`. The colours are in `constants.h` and `fonts.c` |
 | Crash screen | `firmware/src/menu/crash.c` |
 | Manager: window | `manager/Ui.cs` |
 | Manager: games and art | `manager/Core.cs` |

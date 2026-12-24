@@ -1,4 +1,4 @@
-SUPER 64 MENU 0.4.0
+SUPER 64 MENU 0.5.0
 For the Super 64 / ED64 Plus N64 cartridge
 
 BEFORE YOU START
@@ -48,6 +48,9 @@ becomes the spinning 3D cartridge.
 CONTROLS
 D-pad or stick: move and change tab     C up/down: skip 10
 A: choose   B: back   START: menu   R: options
+
+DARK MODE
+Settings, Dark Mode: a night sky with a moon and sunset, and white text.
 
 CHEATS
 Get them with Super64 Manager: Get cheats. In the menu, press L on a game's page.

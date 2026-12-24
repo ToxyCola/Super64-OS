@@ -36,6 +36,11 @@ void ui_ipl_loading_draw (float progress, const char *message, const char *note)
  */
 void ui_ipl_set_widescreen (bool enabled);
 
+/** Dark mode: a night sky over a late sunset, with light text. */
+void ui_set_night (bool enabled);
+/** The sky itself. A radius of 0 leaves the moon out. */
+void ui_sky_draw (float moon_x, float moon_y, float moon_radius);
+
 /** Horizontal scale for anything that has to keep its shape: 1.0, or 0.75 in widescreen. */
 float ui_ipl_aspect (void);
 

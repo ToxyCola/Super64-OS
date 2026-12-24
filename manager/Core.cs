@@ -203,7 +203,7 @@ namespace Super64Manager
                 try
                 {
                     var request = (HttpWebRequest)WebRequest.Create(url);
-                    request.UserAgent = "Super64Manager/1.3.0";
+                    request.UserAgent = "Super64Manager/1.3.1";
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 30000;
                     using (var response = request.GetResponse())

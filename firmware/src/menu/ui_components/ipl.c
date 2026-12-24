@@ -20,8 +20,8 @@
 #define DISC_POINTS     (18)
 #define DEPTH           (0.24f)
 #define TILT            (0.24f)
-#define REFLECTION_BANDS        (6)
-#define REFLECTION_BAND_HEIGHT  (6)
+#define REFLECTION_BANDS        (7)
+#define REFLECTION_BAND_HEIGHT  (8)
 #define CAMERA          (5.5f)
 
 typedef struct { float x, y, z; } vec3_t;
@@ -42,7 +42,9 @@ static const rgb_t gold    = { 0.86f, 0.70f, 0.30f };
 
 static struct {
     float s, c, ts, tc;
-    float x, y, size, colour, alpha, mirror;
+    float x, y, size, colour, alpha;
+    bool mirror;
+    float water;    /* height of the water on the model itself */
 } view;
 
 float ui_ipl_time (void) {
@@ -67,13 +69,12 @@ static vec3_t rotate (vec3_t p) {
 }
 
 static void project (vec3_t p, float *out) {
+    /* Mirrored in the water before tilting, so the reflection leans the way a real one does. */
+    if (view.mirror) p.y = 2.0f * view.water - p.y;
     p = rotate(p);
     float k = CAMERA / (CAMERA - p.z);
     out[0] = view.x + p.x * k * view.size * aspect;
     out[1] = view.y - p.y * k * view.size;
-    if (view.mirror > 0) {
-        out[1] = 2.0f * view.mirror - out[1];
-    }
 }
 
 static void shade (rgb_t c, vec3_t normal, float *out) {
@@ -89,9 +90,33 @@ static void shade (rgb_t c, vec3_t normal, float *out) {
     out[5] = view.alpha;
 }
 
+static rgb_t mix (rgb_t a, rgb_t b, float t) {
+    return (rgb_t) { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t };
+}
+
 /* Points in order, facing the viewer when they run clockwise on screen. */
-static void polygon (const vec3_t *points, const rgb_t *colours, int count, vec3_t normal) {
-    float v[DISC_POINTS][6];
+static void polygon (const vec3_t *all, const rgb_t *all_colours, int all_count, vec3_t normal) {
+    float v[DISC_POINTS + 2][6];
+    vec3_t points[DISC_POINTS + 2];
+    rgb_t colours[DISC_POINTS + 2];
+    int count = 0;
+
+    /* Leave out whatever is under water. */
+    for (int i = 0; i < all_count; i++) {
+        int j = (i + 1) % all_count;
+        float a = all[i].y - view.water, b = all[j].y - view.water;
+        if (a >= 0) {
+            points[count] = all[i];
+            colours[count++] = all_colours[i];
+        }
+        if ((a >= 0) != (b >= 0)) {
+            float t = a / (a - b);
+            points[count] = (vec3_t) { all[i].x + (all[j].x - all[i].x) * t, view.water, all[i].z + (all[j].z - all[i].z) * t };
+            colours[count++] = mix(all_colours[i], all_colours[j], t);
+        }
+    }
+    if (count < 3) return;
+
     float area = 0;
     for (int i = 0; i < count; i++) {
         project(points[i], v[i]);
@@ -101,15 +126,11 @@ static void polygon (const vec3_t *points, const rgb_t *colours, int count, vec3
         const float *a = v[i], *b = v[(i + 1) % count];
         area += a[0] * b[1] - b[0] * a[1];
     }
-    if (view.mirror > 0) area = -area;
+    if (view.mirror) area = -area;
     if (area <= 0) return;
     for (int i = 1; i + 1 < count; i++) {
         rdpq_triangle(&TRIFMT_SHADE, v[0], v[i], v[i + 1]);
     }
-}
-
-static rgb_t mix (rgb_t a, rgb_t b, float t) {
-    return (rgb_t) { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t };
 }
 
 static void quad (float x0, float y0, float x1, float y1, float z, rgb_t top, rgb_t bottom) {
@@ -132,14 +153,18 @@ static void disc (float cx, float cy, float radius, float z, rgb_t a, rgb_t b) {
     polygon(p, c, DISC_POINTS, (vec3_t) { 0, 0, dir });
 }
 
+static void connector_draw (void) {
+    for (int side = -1; side <= 1; side += 2) {
+        quad(-0.72f, -0.84f, 0.72f, view.mirror ? -0.70f : -0.66f, side * 0.10f, gold, gold);
+    }
+}
+
 static void body_draw (void) {
     vec3_t face[PROFILE_POINTS];
     rgb_t colours[PROFILE_POINTS];
 
     /* Connector edge, tucked underneath, so it goes first. */
-    for (int side = -1; side <= 1; side += 2) {
-        quad(-0.72f, -0.84f, 0.72f, -0.66f, side * 0.10f, gold, gold);
-    }
+    if (!view.mirror) connector_draw();
 
     for (int side = 1; side >= -1; side -= 2) {
         for (int i = 0; i < PROFILE_POINTS; i++) {
@@ -169,6 +194,9 @@ static void body_draw (void) {
     quad(-0.70f, -0.42f, 0.70f, 0.52f, -z, cream, cream);
     disc(0.0f, 0.05f, 0.37f, -z, teal, violet);
     disc(0.0f, 0.05f, 0.13f, -z, cream, cream);
+
+    /* The reflection shows the underside. */
+    if (view.mirror) connector_draw();
 }
 
 static void shade_mode (void) {
@@ -190,23 +218,26 @@ void ui_ipl_emblem_draw (const ipl_emblem_t *e) {
     rdpq_mode_push();
     shade_mode();
 
+    view.water = -1000.0f;
     if (e->waterline > 0) {
+        float d = (e->y - e->waterline) / e->size;
+        view.water = d * CAMERA / (view.tc * CAMERA + d * view.ts);
         if (e->reflection > 0) {
             /* Fade out with depth by drawing the mirror image in thin bands. */
-            view.mirror = e->waterline;
+            view.mirror = true;
             rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
             for (int band = 0; band < REFLECTION_BANDS; band++) {
-                float top = e->waterline + band * REFLECTION_BAND_HEIGHT;
+                float top = band ? e->waterline - 8 + band * REFLECTION_BAND_HEIGHT : 0;
                 view.alpha = e->reflection * (1.0f - band / (float) REFLECTION_BANDS);
-                rdpq_set_scissor(0, top, DISPLAY_WIDTH, top + REFLECTION_BAND_HEIGHT);
+                rdpq_set_scissor(0, top, DISPLAY_WIDTH, e->waterline - 8 + (band + 1) * REFLECTION_BAND_HEIGHT);
                 body_draw();
             }
             rdpq_mode_blender(0);
         }
-        rdpq_set_scissor(0, 0, DISPLAY_WIDTH, e->waterline);
+        rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     }
 
-    view.mirror = 0;
+    view.mirror = false;
     view.alpha = 1.0f;
     body_draw();
 
@@ -272,16 +303,18 @@ void ui_ipl_loading_draw (float progress, const char *message, const char *note)
     if (progress < 0) progress = 0;
     if (progress > 1) progress = 1;
 
-    ui_components_background_draw();
+    ui_components_background_draw_open();
     ui_ipl_ripples_draw(DISPLAY_CENTER_X, waterline, 150.0f, time * 1.6f, 1.0f);
     /* The game's own cartridge goes in, when there is a picture of it. */
     if (art_cart()) {
+        /* From standing on the water to all the way under. */
+        float tall = cart3d_height(art_cart()) * 1.12f;
         cart3d_draw(art_cart(), &(cart3d_view_t) {
-            .x = DISPLAY_CENTER_X, .y = 166.0f + progress * 196.0f, .scale = 1.12f,
+            .x = DISPLAY_CENTER_X, .y = waterline - tall * 0.47f + progress * (tall + 14.0f), .scale = 1.12f,
             .angle = 0.45f * sinf(time * 1.5f), .waterline = waterline,
         });
     } else ui_ipl_emblem_draw(&(ipl_emblem_t) {
-        .x = DISPLAY_CENTER_X, .y = 172.0f + progress * 178.0f, .size = 84.0f,
+        .x = DISPLAY_CENTER_X, .y = 197.0f + progress * 150.0f, .size = 84.0f,
         .angle = time * 1.6f, .colour = 1.0f, .waterline = waterline, .reflection = 0.34f,
     });
 

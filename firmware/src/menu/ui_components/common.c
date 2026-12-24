@@ -148,7 +148,7 @@ void ui_components_loader_draw (float progress, const char *msg) {
  */
 void ui_components_scrollbar_draw (int x, int y, int width, int height, int position, int items, int visible_items) {
     if (items <= 1 || items <= visible_items) {
-        ui_components_box_draw(x, y, x + width, y + height, SCROLLBAR_INACTIVE_COLOR);
+        if (!ui_night) ui_components_box_draw(x, y, x + width, y + height, SCROLLBAR_INACTIVE_COLOR);
     } else {
         int scroll_height = (int) ((visible_items / (float) (items)) * height);
         float scroll_position = ((position / (float) (items - 1)) * (height - scroll_height));

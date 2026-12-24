@@ -326,6 +326,27 @@ static component_context_menu_t set_widescreen_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static void set_dark_mode_type (menu_t *menu, void *arg) {
+    menu->settings.dark_mode = (bool)(uintptr_t)(arg);
+    settings_save(&menu->settings);
+    ui_set_night(menu->settings.dark_mode);
+    /* A background picture has the old tint baked in. */
+    ui_components_background_image_free_only();
+    ui_components_background_reload();
+}
+
+static int get_dark_mode_current_selection (menu_t *menu) {
+    return menu->settings.dark_mode ? 0 : 1;
+}
+
+static component_context_menu_t set_dark_mode_type_context_menu = {
+    .get_default_selection = get_dark_mode_current_selection,
+    .list = {
+        {.text = "On", .action = set_dark_mode_type, .arg = (void *)(uintptr_t)(true) },
+        {.text = "Off", .action = set_dark_mode_type, .arg = (void *)(uintptr_t)(false) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static int get_pal60_current_selection (menu_t *menu) {
     return menu->settings.pal60_enabled ? 0 : 1;
 }
@@ -452,6 +473,8 @@ static const char *get_rom_autoload_value(menu_t *menu) {
 #endif
 
 static const settings_row_t general_settings[] = {
+    { "Dark Mode", &set_dark_mode_type_context_menu, NULL, NULL,
+      "A night sky with a moon and a late sunset, and white text." },
     { "Widescreen Menu (16:9)", &set_widescreen_type_context_menu, NULL, NULL,
       "For TVs that stretch the picture to 16:9. Games are not changed." },
     { "Default Directory", NULL, get_default_directory_value, NULL, NULL },

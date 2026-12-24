@@ -25,8 +25,9 @@
 #define TOLERANCE       (1.3f)
 #define TILT            (0.17f)
 #define CAMERA          (4.6f)  /* distance, in cartridge widths */
-#define REFLECTION      (0.20f)
-#define REFLECTION_PX   (34)
+#define REFLECTION      (0.24f)
+#define REFLECTION_BANDS        (3)     /* fading out with depth */
+#define REFLECTION_BAND_HEIGHT  (16)
 
 #define OPAQUE(p)       ((p) & 1)
 
@@ -45,7 +46,9 @@ struct cart3d_s {
 };
 
 static struct {
-    float s, c, ts, tc, x, y, scale, camera, aspect, mirror, alpha;
+    float s, c, ts, tc, x, y, scale, camera, aspect, alpha;
+    bool mirror;
+    float water;    /* row of the photo that is level with the water */
     float cx, cy;
 } v;
 
@@ -307,11 +310,12 @@ static vec3_t rotate (vec3_t p) {
 
 /* Photo pixels to screen: writes X, Y and returns 1/W. */
 static float project (float px, float py, float z, float *out) {
+    /* Mirrored in the water before tilting, so the reflection leans the way a real one does. */
+    if (v.mirror) py = 2.0f * v.water - py;
     vec3_t p = rotate((vec3_t) { px - v.cx, v.cy - py, z });
     float k = v.camera / (v.camera - p.z);
     out[0] = v.x + p.x * k * v.scale * v.aspect;
     out[1] = v.y - p.y * k * v.scale;
-    if (v.mirror > 0) out[1] = 2.0f * v.mirror - out[1];
     return k;
 }
 
@@ -347,7 +351,16 @@ static void walls_draw (const cart3d_t *c) {
     const float half = c->depth / 2;
 
     for (int i = 0; i < c->count; i++) {
-        const float *a = c->outline[i], *b = c->outline[(i + 1) % c->count];
+        float a[2], b[2];
+        memcpy(a, c->outline[i], sizeof(a));
+        memcpy(b, c->outline[(i + 1) % c->count], sizeof(b));
+        /* Leave out whatever is under water. */
+        if (a[1] >= v.water && b[1] >= v.water) continue;
+        if (a[1] > v.water || b[1] > v.water) {
+            float *under = a[1] > v.water ? a : b, *over = under == a ? b : a;
+            under[0] = over[0] + (under[0] - over[0]) * (v.water - over[1]) / (under[1] - over[1]);
+            under[1] = v.water;
+        }
         float q[4][2];
         project(a[0], a[1], half, q[0]);
         project(b[0], b[1], half, q[1]);
@@ -356,7 +369,7 @@ static void walls_draw (const cart3d_t *c) {
 
         float area = 0;
         for (int k = 0; k < 4; k++) area += q[k][0] * q[(k + 1) % 4][1] - q[(k + 1) % 4][0] * q[k][1];
-        if (v.mirror > 0) area = -area;
+        if (v.mirror) area = -area;
         if (area >= 0) continue;
 
         float dx = b[0] - a[0], dy = b[1] - a[1], length = sqrtf(dx * dx + dy * dy);
@@ -384,6 +397,7 @@ static void face_draw (const cart3d_t *c, bool front) {
     for (int j = 0; j <= rows; j++) {
         for (int i = 0; i <= columns; i++) {
             float s = i * CELL < c->width ? i * CELL : c->width, t = j * CELL < c->height ? j * CELL : c->height;
+            if (t > v.water) t = v.water;
             float *p = grid[j][i];
             p[4] = project(s, t, z, p);
             p[2] = s;
@@ -400,7 +414,7 @@ static void face_draw (const cart3d_t *c, bool front) {
     rdpq_mode_alphacompare(v.alpha < 1.0f ? 12 : 90);
     rdpq_set_prim_color(front ? lit((rgb_t) { 1, 1, 1 }, l) : lit(c->shell, l * 0.96f));
 
-    for (int j = 0; j < rows; j++) {
+    for (int j = 0; j < rows && j * CELL < v.water; j++) {
         for (int i = 0; i < columns; i++) {
             int s0 = i * CELL, t0 = j * CELL, s1 = s0 + CELL + 1, t1 = t0 + CELL + 1;
             if (s1 > c->width) s1 = c->width;
@@ -416,6 +430,8 @@ static void back_panel (const cart3d_t *c, float x0, float y0, float x1, float y
     const float z = -c->depth / 2;
     const float w = c->width, h = c->height;
     float q[4][2];
+    if (y0 * h >= v.water) return;
+    if (y1 * h > v.water) y1 = v.water / h;
     project(x0 * w, y0 * h, z, q[0]);
     project(x1 * w, y0 * h, z, q[1]);
     project(x1 * w, y1 * h, z, q[2]);
@@ -458,7 +474,7 @@ static void model_draw (const cart3d_t *c) {
     project(c->width, 0, c->depth / 2, b);
     project(0, c->height, c->depth / 2, d);
     float front = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
-    if (v.mirror > 0) front = -front;
+    if (v.mirror) front = -front;
     if (front > 0) {
         face_draw(c, true);
         return;
@@ -467,7 +483,7 @@ static void model_draw (const cart3d_t *c) {
     project(c->width, 0, -c->depth / 2, b);
     project(0, c->height, -c->depth / 2, d);
     float back = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
-    if (v.mirror > 0) back = -back;
+    if (v.mirror) back = -back;
     if (back < 0) {
         face_draw(c, false);
         back_details_draw(c);
@@ -491,20 +507,25 @@ void cart3d_draw (const cart3d_t *c, const cart3d_view_t *view) {
     rdpq_set_mode_standard();
     rdpq_mode_dithering(DITHER_SQUARE_SQUARE);
 
+    v.water = 10000.0f;
     if (view->waterline > 0) {
-        v.mirror = view->waterline;
-        v.alpha = REFLECTION;
+        float d = (view->y - view->waterline) / view->scale;
+        v.water = v.cy - d * v.camera / (v.tc * v.camera + d * v.ts);
+        v.mirror = true;
         rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-        rdpq_set_scissor(0, view->waterline, DISPLAY_WIDTH, view->waterline + REFLECTION_PX);
-        model_draw(c);
+        for (int band = 0; band < REFLECTION_BANDS; band++) {
+            v.alpha = REFLECTION * (1.0f - band / (float) REFLECTION_BANDS);
+            rdpq_set_scissor(0, band ? view->waterline + band * REFLECTION_BAND_HEIGHT : 0,
+                DISPLAY_WIDTH, view->waterline + (band + 1) * REFLECTION_BAND_HEIGHT);
+            model_draw(c);
+        }
         rdpq_mode_blender(0);
-        rdpq_set_scissor(0, 0, DISPLAY_WIDTH, view->waterline);
     }
 
-    v.mirror = 0;
+    v.mirror = false;
     v.alpha = 1.0f;
+    rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     model_draw(c);
 
-    rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     rdpq_mode_pop();
 }

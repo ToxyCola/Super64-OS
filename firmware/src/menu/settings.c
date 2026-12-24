@@ -14,6 +14,7 @@ static settings_t init = {
     .pal60_enabled = false,
     .force_progressive_scan = false,
     .widescreen_enabled = false,
+    .dark_mode = false,
     .show_protected_entries = false,
     .default_directory = "/",
     .use_saves_folder = true,
@@ -60,6 +61,7 @@ void settings_load (settings_t *settings) {
     settings->first_run = ini_get_bool(ini, "menu", "first_run", init.first_run);
     settings->pal60_enabled = ini_get_bool(ini, "menu", "pal60", init.pal60_enabled);
     settings->force_progressive_scan = ini_get_bool(ini, "menu", "force_progressive_scan", init.force_progressive_scan);
+    settings->dark_mode = ini_get_bool(ini, "menu", "dark_mode", init.dark_mode);
     settings->widescreen_enabled = ini_get_bool(ini, "menu", "widescreen", init.widescreen_enabled);
     settings->show_protected_entries = ini_get_bool(ini, "menu", "show_protected_entries", init.show_protected_entries);
     free(settings->default_directory);
@@ -106,6 +108,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "first_run", settings->first_run);
     ini_set_bool(ini, "menu", "pal60", settings->pal60_enabled);
     ini_set_bool(ini, "menu", "force_progressive_scan", settings->force_progressive_scan);
+    ini_set_bool(ini, "menu", "dark_mode", settings->dark_mode);
     ini_set_bool(ini, "menu", "widescreen", settings->widescreen_enabled);
     ini_set_bool(ini, "menu", "show_protected_entries", settings->show_protected_entries);
     ini_set_string(ini, "menu", "default_directory", settings->default_directory);

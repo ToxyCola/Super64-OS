@@ -56,10 +56,10 @@ static void draw_scanning (int found) {
     char line[48];
     snprintf(line, sizeof(line), "Looking for games...  %d", found);
     rdpq_attach(d, NULL);
-    ui_components_background_draw();
+    ui_components_background_draw_open();
     ui_ipl_ripples_draw(DISPLAY_CENTER_X, 268, 150, ui_ipl_time(), 1.0f);
     ui_ipl_emblem_draw(&(ipl_emblem_t) {
-        .x = DISPLAY_CENTER_X, .y = 176, .size = 84, .angle = ui_ipl_time() * 1.6f, .colour = 1.0f,
+        .x = DISPLAY_CENTER_X, .y = 202, .size = 84, .angle = ui_ipl_time() * 1.6f, .colour = 1.0f,
         .waterline = 268, .reflection = 0.34f,
     });
     ui_ipl_text_draw(STL_GREEN, ALIGN_CENTER, VISIBLE_AREA_X0, 340, VISIBLE_AREA_WIDTH, line);

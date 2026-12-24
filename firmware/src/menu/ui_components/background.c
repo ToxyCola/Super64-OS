@@ -10,6 +10,7 @@
 
 #include "../ui_components.h"
 #include "constants.h"
+#include "ipl.h"
 #include "utils/fs.h"
 
 #define CACHE_METADATA_MAGIC    (0x424B4731)
@@ -380,15 +381,26 @@ void ui_components_background_replace_image(surface_t *image) {
 /**
  * @brief Draw the background image or clear the screen if not available.
  */
-void ui_components_background_draw(void) {
+static void draw_with_moon(float x, float y, float radius) {
     if (background) {
         poll_cache_restore(background);
     }
     if (background && background->image_display_list) {
         rspq_block_run(background->image_display_list);
     } else {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+        if (ui_night) ui_sky_draw(x, y, radius);
+        else rdpq_clear(BACKGROUND_EMPTY_COLOR);
     }
+}
+
+void ui_components_background_draw(void) {
+    /* Small and up between the tabs and the emblem, where no page has text. */
+    draw_with_moon(DISPLAY_CENTER_X + 212 * ui_ipl_aspect(), 37, 14);
+}
+
+/** For screens with room to spare. */
+void ui_components_background_draw_open(void) {
+    draw_with_moon(DISPLAY_CENTER_X + 190 * ui_ipl_aspect(), 104, 38);
 }
 
 surface_t *ui_components_background_get_image(void) {

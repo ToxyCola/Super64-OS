@@ -80,6 +80,10 @@ static void process (menu_t *menu) {
 }
 
 static void draw_sky (void) {
+    if (ui_night) {
+        ui_sky_draw(DISPLAY_CENTER_X + 236 * ui_ipl_aspect(), 50, 22);
+        return;
+    }
     const float top[3] = { 0.90f, 0.95f, 1.0f }, bottom[3] = { 0.76f, 0.86f, 0.98f };
     float v[4][6] = {
         { 0, 0, top[0], top[1], top[2], 1 }, { DISPLAY_WIDTH, 0, top[0], top[1], top[2], 1 },
@@ -166,7 +170,7 @@ static bool draw_save_report (void) {
         ui_ipl_text_draw(STL_DEFAULT, ALIGN_CENTER, VISIBLE_AREA_X0, 452, VISIBLE_AREA_WIDTH, help);
         return true;
     }
-    ui_ipl_text_draw(STL_GREEN, ALIGN_RIGHT, 300, 50, VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - 300, line);
+    ui_ipl_text_draw(STL_GREEN, ALIGN_RIGHT, 300, 50, VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - 300 - (ui_night ? 90 : 0), line);
     return false;
 }
 
@@ -181,7 +185,7 @@ static void draw (menu_t *menu, surface_t *d, float now) {
         .x = DISPLAY_CENTER_X, .y = (ROW_0 + ROW_1) / 2 + 4, .size = 112.0f, .angle = ui_ipl_time() * 0.9f, .colour = 0.72f,
     });
 
-    if (header) {
+    if (header && !ui_night) {
         rdpq_mode_push();
         rdpq_set_mode_standard();
         rdpq_sprite_blit(header, 0, 0, &(rdpq_blitparms_t) { .scale_x = DISPLAY_WIDTH / 32.0f });
