@@ -13,7 +13,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Super64 Manager")]
 [assembly: AssemblyProduct("Super64 Manager")]
 [assembly: AssemblyDescription("Game manager for the Super 64 menu")]
-[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
 
 namespace Super64Manager
 {
